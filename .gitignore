@@ -12,3 +12,6 @@ compile_commands.json
 
 # Local IDE workspace state
 .metadata/
+
+# Local AI assistant instructions; each contributor maintains this file locally.
+AGENTS.md
