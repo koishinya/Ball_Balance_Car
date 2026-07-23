@@ -5,7 +5,7 @@
 #elif BOARD_IO_TEST_MODE == 2
 #include "Tests/st7735_test.h"
 #elif BOARD_IO_TEST_MODE == 3
-#include "Tests/screen_test.h"
+#include "Tests/pic_test.h"
 #else
 #include "app_main.h"
 #endif
@@ -17,7 +17,7 @@ int main(void)
 #elif BOARD_IO_TEST_MODE == 2
     St7735Test_init();
 #elif BOARD_IO_TEST_MODE == 3
-    ScreenTest_init();
+    PicTest_init();
 #else
     AppMain_init();
 #endif
@@ -28,7 +28,7 @@ int main(void)
 #elif BOARD_IO_TEST_MODE == 2
         St7735Test_run();
 #elif BOARD_IO_TEST_MODE == 3
-        ScreenTest_run();
+        PicTest_run();
 #else
         AppMain_run();
 #endif
