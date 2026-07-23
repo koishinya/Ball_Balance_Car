@@ -33,11 +33,12 @@ Car/
 - 调试配置：XDS110，见 `DrugDeliveryCar/targetConfigs/MSPM0G3507.ccxml`
 - UART0：PA10 TX，115200 baud，仅发送
 - 板载 I/O：S1、S2、LED1 和 RGB LED2
-- 电机驱动预配置：TB6612FNG 的方向、待机与两路 20 kHz PWM
-- 编码器预配置：右侧 MG310 使用硬件 QEI；左侧 MG310 使用 GPIO 双边沿中断
+- PWM：TIMA0 的四路 10 kHz 输出（PA8、PA22、PA15、PB24）
+- 编码器：四路 GPIO 输入；PB19、PA24 为双边沿中断源
+- 屏幕：SPI0（PA11 SCLK、PB17 PICO）及 PB1/PB20/PB13 控制 GPIO
 
 详细的引脚和电机/编码器资源分配见 [引脚说明](docs/pinout.md) 与
-[电机 PWM 与正交编码器资源说明](docs/motor_pwm_qei_resources.md)。
+[PWM 与编码器 GPIO 资源说明](docs/motor_pwm_qei_resources.md)。
 
 ## 构建与下载
 

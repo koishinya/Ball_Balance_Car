@@ -1,6 +1,6 @@
 # 时钟配置
 
-当前工程的时钟源文件为 [`drug_delivery_car.syscfg`](../drug_delivery_car.syscfg)，不应手动修改 SysConfig 生成的 `ti_msp_dl_config.[ch]`。
+当前工程的时钟源文件为 [`DrugDeliveryCar.syscfg`](../DrugDeliveryCar/DrugDeliveryCar.syscfg)，不应手动修改 SysConfig 生成的 `ti_msp_dl_config.[ch]`。
 
 ## 当前配置
 
