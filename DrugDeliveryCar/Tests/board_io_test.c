@@ -1,7 +1,6 @@
 #include "board_io_test.h"
 #include "ti_msp_dl_config.h"
 
-/* SysConfig 已将 CPU 时钟设为 80 MHz；此值对应约 20 ms 的按键去抖时间。 */
 #define BUTTON_DEBOUNCE_CYCLES (1600000U)
 
 typedef enum {

@@ -56,10 +56,11 @@ Car/
 模式开关位于 `DrugDeliveryCar/Config/build_config.h`：
 
 ```c
-#define BOARD_IO_TEST_MODE (1)
+#define BOARD_IO_TEST_MODE (2)
 ```
 
-- `1`（默认）：运行 `Tests/board_io_test.c`。启动后 UART 输出 `HelloWorld`；
-  S1 每次有效触发切换 RGB LED2 颜色，S2 每次有效按下翻转 LED1 并输出 `HelloWorld`。
+- `1`：运行 `Tests/board_io_test.c`，测试板载按键、LED 和 UART。
+- `2`（默认）：运行 `Tests/st7735_test.c`。启动后初始化 ST7735（128×160）屏幕，
+  依次全屏显示红、绿、蓝，每种颜色保持约 2 秒。
 - `0`：运行 `Core/app_main.c` 中的 `AppMain_init()` 与 `AppMain_run()`。该入口目前
   仅完成 SysConfig 初始化，为正式业务逻辑预留位置。

@@ -3,5 +3,4 @@
 
 void BoardIoTest_init(void);
 void BoardIoTest_run(void);
-/*test*/
 #endif

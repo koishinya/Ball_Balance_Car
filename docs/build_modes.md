@@ -3,10 +3,11 @@
 唯一切换点为 [`Config/build_config.h`](../Config/build_config.h)：
 
 ```c
-#define BOARD_IO_TEST_MODE (1)
+#define BOARD_IO_TEST_MODE (2)
 ```
 
-- `1`：运行 `Tests/board_io_test.c`，仅测试 S1、S2、LED1、RGB LED2 和 UART0；不进入正式业务调度。
+- `1`：运行 `Tests/board_io_test.c`，测试 S1、S2、LED1、RGB LED2 与 UART0。
+- `2`：运行 `Tests/st7735_test.c`。初始化 ST7735 屏幕，并每 2 秒依次显示红、绿、蓝整屏色块；不进入正式业务调度。
 - `0`：运行 `Core/app_main.c`。后续正式的控制、视觉和硬件调度应从 `AppMain_init()` 与 `AppMain_run()` 接入。
 
 默认构建为测试模式。也可不改文件，临时构建正式模式：
