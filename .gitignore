@@ -15,13 +15,10 @@ compile_commands.json
 
 # Local AI assistant instructions; each contributor maintains this file locally.
 AGENTS.md
-<<<<<<< HEAD
 .codex/
-=======
 CLAUDE.md
 .claude/
 .mcp.json
 .codex/config.toml
 
 
->>>>>>> origin/main
