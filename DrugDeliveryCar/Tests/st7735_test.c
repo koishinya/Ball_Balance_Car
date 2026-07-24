@@ -21,11 +21,15 @@ void St7735Test_init(void)
 {
     St7735_init();
     gColorIndex = 0U;
+    (void)St7735_fillScreen(gColorSequence[gColorIndex]);
 }
 
 void St7735Test_run(void)
 {
-    St7735_fillScreen(gColorSequence[gColorIndex]);
-    delayMilliseconds(2000U);
-    gColorIndex = (uint8_t)((gColorIndex + 1U) % 3U);
+    St7735_process();
+    if (!St7735_isBusy()) {
+        delayMilliseconds(2000U);
+        gColorIndex = (uint8_t)((gColorIndex + 1U) % 3U);
+        (void)St7735_fillScreen(gColorSequence[gColorIndex]);
+    }
 }
