@@ -1,6 +1,6 @@
 # PWM 与编码器 GPIO 资源说明
 
-本文记录当前工程中 `PWM_MOTOR` 和编码器 GPIO 的 SysConfig 资源占用。配置源为 [`DrugDeliveryCar.syscfg`](../DrugDeliveryCar/DrugDeliveryCar.syscfg)；不要手动修改构建生成的 `ti_msp_dl_config.[ch]`。
+本文记录当前工程中 `PWM_MOTOR` 和编码器 GPIO 的 SysConfig 资源占用。配置源为 [`Ball_Balance_Car.syscfg`](../Ball_Balance_Car/Ball_Balance_Car.syscfg)；不要手动修改构建生成的 `ti_msp_dl_config.[ch]`。
 
 ## 资源总览
 
