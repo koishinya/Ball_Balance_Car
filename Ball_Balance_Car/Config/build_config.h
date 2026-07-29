@@ -2,11 +2,10 @@
 #define BUILD_CONFIG_H
 
 /*
- * Set to 1 for board I/O, 2 for LCD color cycling, 3 for LCD picture,
- * or 0 for the application.
+ * Screen branch modes: 10 for LCD color cycling, 11 for LCD picture.
  */
 #ifndef BOARD_IO_TEST_MODE
-#define BOARD_IO_TEST_MODE (1)
+#define BOARD_IO_TEST_MODE (10)
 #endif
 
 #endif
