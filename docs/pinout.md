@@ -1,6 +1,6 @@
 # LP-MSPM0G3507 引脚表
 
-本文以当前 `DrugDeliveryCar.syscfg` 生成的配置为准。未在表中列出的引脚未由当前工程分配，外接模块的实际信号含义应与接线图及应用代码保持一致。
+本文以当前 `Ball_Balance_Car/Ball_Balance_Car.syscfg` 生成的配置为准。未在表中列出的引脚未由当前工程分配，外接模块的实际信号含义应与接线图及应用代码保持一致。
 
 ## 板载 I/O 与时钟
 
@@ -57,4 +57,4 @@
 - PA10 用于 UART0 TX；PA11、PB17 用于 SPI0 屏幕接口。
 - PB1、PB13、PB20 用作 LCD 控制 GPIO；PB18、PB19、PA17、PA24 用作编码器输入。
 
-变更引脚前应以 `DrugDeliveryCar/DrugDeliveryCar.syscfg` 为唯一来源更新配置并重新生成；不要手动修改生成的 `ti_msp_dl_config.c/.h`。
+变更引脚前应以 `Ball_Balance_Car/Ball_Balance_Car.syscfg` 为唯一来源更新配置并重新生成；不要手动修改生成的 `ti_msp_dl_config.c/.h`。

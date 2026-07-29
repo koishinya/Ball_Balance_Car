@@ -1,6 +1,6 @@
 # 车载平衡滚球运动控制系统
 
-本仓库用于完成 `docs/H题_车载平衡滚球运动控制系统.pdf` 所述的车载平衡滚球运动控制系统。工程基于 TI MSPM0G3507、CCS 与 TI Arm Clang；原有药品配送小车工程作为硬件与基础驱动基线，在此基础上逐步实现屏幕显示、电机控制、编码器采样和控制算法。
+本仓库用于完成 [`docs/H题_车载平衡滚球运动控制系统.pdf`](docs/H题_车载平衡滚球运动控制系统.pdf) 所述的车载平衡滚球运动控制系统。工程基于 TI MSPM0G3507、CCS 与 TI Arm Clang；项目以已有的车载基础驱动为基线，逐步实现屏幕显示、电机控制、编码器采样和控制算法。
 
 `Ball_Balance_Car/Ball_Balance_Car.syscfg` 是引脚、时钟和外设配置的唯一来源。不要手动修改 SysConfig 生成的 `ti_msp_dl_config.c/.h` 文件。
 
@@ -11,7 +11,7 @@ BallBalanceCar/
 ├── Ball_Balance_Car/                 CCS 工程根目录
 │   ├── Core/                         程序入口与应用接口
 │   ├── Config/build_config.h         当前分支的测试模式开关
-│   ├── Modules/                      电机、PID 与通信模块（motor 分支）
+│   ├── Motor/                        电机、PID 与通信模块（feature/motor）
 │   ├── Screen/                       ST7735 屏幕驱动（screen 分支）
 │   ├── Tests/                        独立测试代码
 │   ├── Ball_Balance_Car.syscfg       SysConfig 配置源

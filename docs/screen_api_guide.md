@@ -1,6 +1,6 @@
 # ST7735 非阻塞显示接口说明
 
-显示模块位于 `DrugDeliveryCar/Screen/st7735.h`。屏幕分辨率为
+显示模块位于 `Ball_Balance_Car/Screen/st7735.h`。屏幕分辨率为
 128×160，坐标原点位于左上角，`x` 向右增加，`y` 向下增加。
 
 ## 工作方式

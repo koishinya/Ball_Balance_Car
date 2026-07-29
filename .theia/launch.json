@@ -2,21 +2,21 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "DrugDeliveryCar",
+            "name": "Ball_Balance_Car",
             "type": "ccs-debug",
             "request": "launch",
             "projectInfo": {
-                "name": "DrugDeliveryCar",
-                "resourceId": "/DrugDeliveryCar/__ccs_3_compilerIncludes"
+                "name": "Ball_Balance_Car",
+                "resourceId": "/Ball_Balance_Car/__ccs_3_compilerIncludes"
             }
         },
         {
-            "name": "DrugDeliveryCar (1)",
+            "name": "Ball_Balance_Car (1)",
             "type": "ccs-debug",
             "request": "launch",
             "projectInfo": {
-                "name": "DrugDeliveryCar",
-                "resourceId": "/DrugDeliveryCar"
+                "name": "Ball_Balance_Car",
+                "resourceId": "/Ball_Balance_Car"
             },
             "connections": [
                 {

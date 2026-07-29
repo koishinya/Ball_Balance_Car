@@ -1,6 +1,6 @@
 # 构建模式切换
 
-唯一切换点为 [`Config/build_config.h`](../Config/build_config.h)：
+唯一切换点为 [`Ball_Balance_Car/Config/build_config.h`](../Ball_Balance_Car/Config/build_config.h)：
 
 ```c
 #define BOARD_IO_TEST_MODE (2)
@@ -21,7 +21,7 @@ gmake EXTRA_CFLAGS=-DBOARD_IO_TEST_MODE=0 all
 ## 新增或扩展板级测试
 
 板级测试的入口统一由 `BOARD_IO_TEST_MODE` 控制。新增测试前，先确认所需的
-引脚、时钟、中断和外设均在 `drug_delivery_car.syscfg` 中配置；不要手动修改
+引脚、时钟、中断和外设均在 `Ball_Balance_Car/Ball_Balance_Car.syscfg` 中配置；不要手动修改
 生成的 `ti_msp_dl_config.[ch]` 文件。
 
 - 扩展现有冒烟测试时，优先在 `Tests/board_io_test.c` 中增加清晰、短小的测试逻辑。
