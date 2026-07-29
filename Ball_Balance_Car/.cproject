@@ -187,6 +187,6 @@
         </cconfiguration>
     </storageModule>
     <storageModule moduleId="cdtBuildSystem" version="4.0.0">
-        <project id="DrugDeliveryCar.com.ti.ccstudio.buildDefinitions.TMS470.ProjectType.837128214" name="TMS470" projectType="com.ti.ccstudio.buildDefinitions.TMS470.ProjectType"/>
+        <project id="Ball_Balance_Car.com.ti.ccstudio.buildDefinitions.TMS470.ProjectType.837128214" name="TMS470" projectType="com.ti.ccstudio.buildDefinitions.TMS470.ProjectType"/>
     </storageModule>
 </cproject>
