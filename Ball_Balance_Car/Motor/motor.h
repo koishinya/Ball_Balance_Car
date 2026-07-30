@@ -21,7 +21,7 @@
  *  │ 左电机 IN1 (PWM)    │ PA8    │ PWM_MOTOR_C0    │
  *  │ 左电机 IN2 (PWM)    │ PA22   │ PWM_MOTOR_C1    │
  *  │ 右电机 IN1 (PWM)    │ PA15   │ PWM_MOTOR_C2    │
- *  │ 右电机 IN2 (PWM)    │ PB24   │ PWM_MOTOR_C3    │
+ *  │ 右电机 IN2 (PWM)    │ PA12   │ PWM_MOTOR_C3    │
  *  ├─────────────────────┼────────┼──────────────────┤
  *  │ 左编码器 A相        │ PB19   │ ENCODER_LEFT    │
  *  │ 左编码器 B相        │ PB18   │ ENCODER_LEFT    │

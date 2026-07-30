@@ -28,7 +28,7 @@ BallBalanceCar/
 - 调试：XDS110，配置见 `Ball_Balance_Car/targetConfigs/MSPM0G3507.ccxml`
 - UART0：PA10 TX，115200 baud
 - 板载 I/O：S1、S2、LED1、RGB LED2
-- 电机 PWM：TIMA0 四路输出（PA8、PA22、PA15、PB24）
+- 电机 PWM：TIMA0 四路输出（PA8、PA22、PA15、PA12）
 - 编码器：PB19、PB18、PA24、PA17
 - 屏幕：SPI0（PA11 SCLK、PB17 PICO）及 PB1/PB20/PB13 控制 GPIO
 

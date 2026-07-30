@@ -9,7 +9,7 @@
 | PWM C0 | TIMA0 CCP0 | PA8 | `PWM_MOTOR_INST` | 10 kHz、边沿对齐。 |
 | PWM C1 | TIMA0 CCP1 | PA22 | `PWM_MOTOR_INST` | 10 kHz、边沿对齐。 |
 | PWM C2 | TIMA0 CCP2 | PA15 | `PWM_MOTOR_INST` | 10 kHz、边沿对齐。 |
-| PWM C3 | TIMA0 CCP3 | PB24 | `PWM_MOTOR_INST` | 10 kHz、边沿对齐。 |
+| PWM C3 | TIMA0 CCP3 | PA12 | `PWM_MOTOR_INST` | 10 kHz、边沿对齐。 |
 | 左编码器 A | GPIOB | PB19 | `GPIO_ENCODER_LEFT_PHASE_AL_*` | 无上下拉、双边沿中断。 |
 | 左编码器 B | GPIOB | PB18 | `GPIO_ENCODER_LEFT_PHASE_BL_*` | 无上下拉。 |
 | 右编码器 A | GPIOA | PA24 | `GPIO_ENCODER_RIGHT_PHASE_AR_*` | 无上下拉、双边沿中断。 |

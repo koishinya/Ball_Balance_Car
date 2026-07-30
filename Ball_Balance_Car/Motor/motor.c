@@ -15,7 +15,7 @@
  *  
  *  ★★★ PWM: TIMA0 4通道 ★★★
  *  CH0(PA8)=左IN1, CH1(PA22)=左IN2
- *  CH2(PA15)=右IN1, CH3(PB24)=右IN2
+ *  CH2(PA15)=右IN1, CH3(PA12)=右IN2
  * ============================================================
  */
 
@@ -48,7 +48,7 @@ static encoder_mode_t g_enc_mode = ENC_MODE_PERIODIC;
 #define PWM_CH_LEFT_IN1         DL_TIMER_CC_0_INDEX /* PA8  */
 #define PWM_CH_LEFT_IN2         DL_TIMER_CC_1_INDEX /* PA22 */
 #define PWM_CH_RIGHT_IN1        DL_TIMER_CC_2_INDEX /* PA15 */
-#define PWM_CH_RIGHT_IN2        DL_TIMER_CC_3_INDEX /* PB24 */
+#define PWM_CH_RIGHT_IN2        DL_TIMER_CC_3_INDEX /* PA12 */
 
 /* ============================================================
  *  编码器解码查表

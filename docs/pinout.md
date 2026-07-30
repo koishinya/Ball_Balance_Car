@@ -35,7 +35,7 @@
 | PWM C0 | PA8 | `PWM_MOTOR` / TIMA0 CCP0 | 边沿对齐 PWM。 |
 | PWM C1 | PA22 | `PWM_MOTOR` / TIMA0 CCP1 | 边沿对齐 PWM。 |
 | PWM C2 | PA15 | `PWM_MOTOR` / TIMA0 CCP2 | 边沿对齐 PWM。 |
-| PWM C3 | PB24 | `PWM_MOTOR` / TIMA0 CCP3 | 边沿对齐 PWM。 |
+| PWM C3 | PA12 | `PWM_MOTOR` / TIMA0 CCP3 | 边沿对齐 PWM。 |
 
 四路 PWM 共用 TIMA0 的计数周期，时钟为 80 MHz、分频为 1、周期计数为 8000，对应 10 kHz。生成代码将四个比较值初始化为 8000，且输出初始值为低电平；实际占空比与外接设备语义由应用代码设置。
 
@@ -53,7 +53,7 @@
 ## 复用约束
 
 - PA5/PA6 用于 40 MHz HFXT，不能作为普通 GPIO 使用。
-- PA8、PA15、PA22、PB24 已由 TIMA0 PWM 占用。
+- PA8、PA12、PA15、PA22 已由 TIMA0 PWM 占用。
 - PA10 用于 UART0 TX；PA11、PB17 用于 SPI0 屏幕接口。
 - PB1、PB13、PB20 用作 LCD 控制 GPIO；PB18、PB19、PA17、PA24 用作编码器输入。
 

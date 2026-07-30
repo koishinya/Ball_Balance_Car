@@ -440,13 +440,14 @@ void AppMain_init(void)
 {
     /* 1. SysConfig硬件初始化 (时钟, GPIO, PWM, UART, 定时器, I2C) */
     SYSCFG_DL_init();
-    /* 注意: PWM初始CC=0 + INIT_VAL=HIGH → AT8236刹车状态 */
 
-    /* 2. 外接电源稳定延迟 (防止BOR欠压复位循环) */
+    /* 2. SysConfig leaves TIMA0 stopped. Set all motor inputs low before
+     * allowing PWM output, so startup is coast rather than drive or brake. */
+    Motor_Coast();
+    DL_TimerA_startCounter(PWM_MOTOR_INST);
+
+    /* 3. 外接电源稳定延迟 (防止BOR欠压复位循环) */
     delay_cycles(POWER_STABLE_DELAY_CYCLES);
-
-    /* 3. 电机初始化 (刹车状态) */
-    Motor_Init();
 
     /* 4. 编码器初始化 */
     Encoder_Init();
