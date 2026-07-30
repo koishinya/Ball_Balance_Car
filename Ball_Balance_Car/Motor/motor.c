@@ -206,21 +206,23 @@ static void SetSingleMotorAT8236(int16_t speed,
 {
     if (speed > 0)
     {
-        /* 正转 */
-        SetPWM(ch_in1, (uint16_t)speed);
-        SetPWM(ch_in2, 0);
+        /* 正转: IN1=PWM, IN2=0
+         * PWM输出: CC值越小→占空比越大(一直HIGH)
+         * AT8236: IN1=PWM占空比, IN2=LOW */
+        SetPWM(ch_in1, PWM_PERIOD - (uint16_t)speed);
+        SetPWM(ch_in2, PWM_PERIOD);               // 0% duty = LOW
     }
     else if (speed < 0)
     {
-        /* 反转 */
-        SetPWM(ch_in1, 0);
-        SetPWM(ch_in2, (uint16_t)(-speed));
+        /* 反转: IN1=0, IN2=PWM */
+        SetPWM(ch_in1, PWM_PERIOD);
+        SetPWM(ch_in2, PWM_PERIOD - (uint16_t)(-speed));
     }
     else
     {
-        /* 刹车 (IN1=1, IN2=1 = 100%占空比) */
-        SetPWM(ch_in1, PWM_PERIOD);
-        SetPWM(ch_in2, PWM_PERIOD);
+        /* 刹车 (IN1=1, IN2=1 = 100%占空比 = 一直HIGH) */
+        SetPWM(ch_in1, 0);
+        SetPWM(ch_in2, 0);
     }
 }
 
@@ -259,10 +261,11 @@ void Motor_SetSpeed(int16_t left_speed, int16_t right_speed)
  * ============================================================ */
 void Motor_Brake(void)
 {
-    SetPWM(PWM_CH_LEFT_IN1,  PWM_PERIOD);
-    SetPWM(PWM_CH_LEFT_IN2,  PWM_PERIOD);
-    SetPWM(PWM_CH_RIGHT_IN1, PWM_PERIOD);
-    SetPWM(PWM_CH_RIGHT_IN2, PWM_PERIOD);
+    /* 刹车: IN1=1, IN2=1 → CC=0 → 100%占空比 → 一直HIGH */
+    SetPWM(PWM_CH_LEFT_IN1,  0);
+    SetPWM(PWM_CH_LEFT_IN2,  0);
+    SetPWM(PWM_CH_RIGHT_IN1, 0);
+    SetPWM(PWM_CH_RIGHT_IN2, 0);
 }
 
 /* ============================================================
@@ -270,10 +273,11 @@ void Motor_Brake(void)
  * ============================================================ */
 void Motor_Coast(void)
 {
-    SetPWM(PWM_CH_LEFT_IN1,  0);
-    SetPWM(PWM_CH_LEFT_IN2,  0);
-    SetPWM(PWM_CH_RIGHT_IN1, 0);
-    SetPWM(PWM_CH_RIGHT_IN2, 0);
+    /* 滑行: IN1=0, IN2=0 → CC=PERIOD → 0%占空比 → 一直LOW */
+    SetPWM(PWM_CH_LEFT_IN1,  PWM_PERIOD);
+    SetPWM(PWM_CH_LEFT_IN2,  PWM_PERIOD);
+    SetPWM(PWM_CH_RIGHT_IN1, PWM_PERIOD);
+    SetPWM(PWM_CH_RIGHT_IN2, PWM_PERIOD);
 }
 
 /* ============================================================

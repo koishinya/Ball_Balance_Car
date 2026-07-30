@@ -1,0 +1,28 @@
+[LF] Line Follower Readyress S2 ============================
+  Ball Balance Car - Line Following (Task 2)
+  MCU: MSPM0G3507
+  Status: Initialized
+================================
+[LF] Line Follower Ready
+[LF] Press S2 to start
+
+================================
+  Ball Balance Car - Line Following (Task 2)
+  MCU: MSPM0G3507
+  Status: Initialized
+================================
+[LF] Line Followress S2 
+
+================================
+  Ball Balance Car - Line Following (Task 2)
+  MCU: MSPM0G3507
+  Status: Initialized
+================================
+[LF] Line Follower Ready
+[LF] Press S2 to start
+
+================================
+  Ball Balance Car - Line Following (Task 2)
+  MCU: MSPM0G3507
+  Status: Initialized
+================================
