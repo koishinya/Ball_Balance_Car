@@ -20,23 +20,14 @@
  */
 
 #include "app_main.h"
+#include "system_tick.h"
+#include "../Button/button.h"
 #include "ti_msp_dl_config.h"
 #include "../Motor/motor.h"
 #include "../Motor/pid.h"
 #include "../Tracker/line_sensor.h"
 #include "../Tracker/line_follower.h"
 #include "../Comm/uart_comm.h"
-
-/* ============================================================
- *  系统节拍变量
- *
- *  TIMG0周期=20ms, g_sys_tick_ms每次中断+20
- *  g_sys_tick_20ms  = 每20ms置位 (巡线控制)
- *  g_sys_tick_100ms = 每100ms置位 (速度PID)
- * ============================================================ */
-volatile uint8_t  g_sys_tick_20ms  = 0;
-volatile uint8_t  g_sys_tick_100ms = 0;
-volatile uint32_t g_sys_tick_ms    = 0;
 
 /* ---- 循迹模式状态 ---- */
 volatile lf_state_t   g_lf_state        = LF_IDLE;
@@ -65,35 +56,6 @@ static int32_t g_last_enc_right = 0;
 #define PID_KD              0.1f
 #define PID_INT_LIMIT       500.0f
 #define PID_OUTPUT_LIMIT    2000.0f
-
-/* ============================================================
- *  S2按键参数 (PB21, PULL_UP, 按下=0)
- * ============================================================ */
-#define BUTTON_DEBOUNCE_US  30000   // 30ms消抖
-
-/* ============================================================
- *  TIMG0定时器中断 - 20ms系统节拍
- *
- *  SysConfig名称: TIMER_0_INST_IRQHandler → TIMG0_IRQHandler
- *  周期: 20ms
- * ============================================================ */
-void TIMG0_IRQHandler(void)
-{
-    /* 清除中断标志 */
-    DL_Timer_clearInterruptStatus(TIMER_0_INST, DL_TIMER_INTERRUPT_ZERO_EVENT);
-
-    /* 每20ms累计毫秒数 */
-    g_sys_tick_ms += MS_PER_TICK;
-
-    /* 20ms标志: 巡线控制用 */
-    g_sys_tick_20ms = 1;
-
-    /* 每5次中断(100ms): 里程计+调试输出 */
-    if ((g_sys_tick_ms % 100) == 0)
-    {
-        g_sys_tick_100ms = 1;
-    }
-}
 
 /* ============================================================
  *  PID初始化 (左右两个速度控制器)
@@ -132,28 +94,6 @@ void PID_SpeedControl(void)
                                     (float)speed_right);
 
     Motor_SetSpeed(pwm_left, pwm_right);
-}
-
-/* ============================================================
- *  S2按键检测 (PB21, 上拉, 按下=低电平)
- *
- *  带消抖: 检测到低电平后延时再确认
- * ============================================================ */
-bool Button_IsS2Pressed(void)
-{
-    /* 读取S2电平 (PB21) */
-    if (DL_GPIO_readPins(GPIO_SWITCH_S2_PORT, GPIO_SWITCH_S2_S2_PIN) == 0)
-    {
-        /* 检测到低电平, 延时消抖 */
-        delay_cycles(BUTTON_DEBOUNCE_US * 80);  // 80MHz ≈ 30ms
-
-        /* 再次确认 */
-        if (DL_GPIO_readPins(GPIO_SWITCH_S2_PORT, GPIO_SWITCH_S2_S2_PIN) == 0)
-        {
-            return true;
-        }
-    }
-    return false;
 }
 
 /* ============================================================
@@ -235,22 +175,18 @@ void LineFollow_Init(void)
 void LineFollow_StateMachine(void)
 {
     /* ---- 20ms任务: 巡线控制 + A点检测 ---- */
-    if (+g_sys_tick_20ms)
+    if (SystemTick_Take20ms())
     {
-        g_sys_tick_20ms = 0;
+        uint32_t button_events = Button_TakeEvents();
 
         switch (g_lf_state)
         {
         case LF_IDLE:
             /* 等待S2按键启动 */
-            if (Button_IsS2Pressed())
+            if ((button_events & BUTTON_EVENT_S2_PRESSED) != 0U)
             {
                 g_lf_state = LF_START;
                 UART_Printf_Debug("[LF] S2 Pressed, Starting...\r\n");
-
-                /* 等待按键释放 */
-                while (DL_GPIO_readPins(GPIO_SWITCH_S2_PORT,
-                       GPIO_SWITCH_S2_S2_PIN) == 0) { }
             }
             break;
 
@@ -264,7 +200,7 @@ void LineFollow_StateMachine(void)
             g_a_point_armed = 1;   // 允许出发检测
 
             /* 记录起步时刻 */
-            g_lap_start_ms = g_sys_tick_ms;
+            g_lap_start_ms = SystemTick_GetMilliseconds();
 
             /* LED: 蓝灯 (运行中) */
             LED_SetBlue();
@@ -342,7 +278,7 @@ void LineFollow_StateMachine(void)
             }
 
             /* ---- 6. LED指示: 蓝灯闪烁 ---- */
-            if ((g_sys_tick_ms / 500) % 2)
+            if ((SystemTick_GetMilliseconds() / 500U) % 2U)
                 DL_GPIO_setPins(GPIO_LED1_PORT, GPIO_LED1_LED1_PIN);
             else
                 DL_GPIO_clearPins(GPIO_LED1_PORT, GPIO_LED1_LED1_PIN);
@@ -358,7 +294,7 @@ void LineFollow_StateMachine(void)
             Motor_Brake();
 
             /* 计算总时间 */
-            uint32_t lap_ms = g_sys_tick_ms - g_lap_start_ms;
+            uint32_t lap_ms = SystemTick_GetMilliseconds() - g_lap_start_ms;
             float lap_sec  = (float)lap_ms / 1000.0f;
             float lap_dist = Odometer_GetDistanceMM();
 
@@ -378,12 +314,8 @@ void LineFollow_StateMachine(void)
 
         case LF_COMPLETE:
             /* 完成状态, 等待S2再次启动 */
-            if (Button_IsS2Pressed())
+            if ((button_events & BUTTON_EVENT_S2_PRESSED) != 0U)
             {
-                /* 等待释放 */
-                while (DL_GPIO_readPins(GPIO_SWITCH_S2_PORT,
-                       GPIO_SWITCH_S2_S2_PIN) == 0) { }
-
                 /* 重置到空闲 */
                 Odometer_Reset();
                 g_a_line_count = 0;
@@ -407,10 +339,8 @@ void LineFollow_StateMachine(void)
     }
 
     /* ---- 100ms任务: 里程计 + 调试 ---- */
-    if (g_sys_tick_100ms)
+    if (SystemTick_Take100ms())
     {
-        g_sys_tick_100ms = 0;
-
         /* 更新里程计 */
         Odometer_Update();
 
@@ -453,35 +383,37 @@ void AppMain_init(void)
     /* 1. SysConfig硬件初始化 (时钟, GPIO, PWM, UART, 定时器, I2C) */
     SYSCFG_DL_init();
 
-    /* 2. SysConfig leaves TIMA0 stopped. Set all motor inputs low before
+    /* 2. Initialize debounced input state before global interrupts start. */
+    Button_Init();
+
+    /* 3. SysConfig leaves TIMA0 stopped. Set all motor inputs low before
      * allowing PWM output, so startup is coast rather than drive or brake. */
     Motor_Coast();
     DL_TimerA_startCounter(PWM_MOTOR_INST);
 
-    /* 3. 外接电源稳定延迟 (防止BOR欠压复位循环) */
+    /* 4. 外接电源稳定延迟 (防止BOR欠压复位循环) */
     delay_cycles(POWER_STABLE_DELAY_CYCLES);
 
-    /* 4. 编码器初始化 */
+    /* 5. 编码器初始化 */
     Encoder_Init();
 
-    /* 5. 串口初始化 (仅调试输出UART0) */
+    /* 6. 串口初始化 (仅调试输出UART0) */
     UART_Comm_Init();
 
-    /* 6. PID初始化 */
+    /* 7. PID初始化 */
     PID_InitAll();
 
-    /* 7. 循迹模式初始化 */
+    /* 8. 循迹模式初始化 */
     LineFollow_Init();
 
-    /* 8. 使能全局中断 */
-    NVIC_EnableIRQ(TIMER_0_INST_INT_IRQN);       /* TIMG0: 20ms系统节拍 */
-    DL_TimerG_startCounter(TIMER_0_INST);          /* 启动定时器计数 */
+    /* 9. 启动唯一的TIMG0系统节拍，并使能全局中断 */
+    SystemTick_Init();
     NVIC_EnableIRQ(GPIO_ENCODER_RIGHT_INT_IRQN);        /* GPIOA: 右编码器 */
     NVIC_EnableIRQ(GPIO_ENCODER_LEFT_INT_IRQN);         /* GPIOB: 左编码器 */
     NVIC_EnableIRQ(UART_LINE_SENSOR_INST_INT_IRQN);    /* UART1: 巡线传感器RX */
     __enable_irq();
 
-    /* 9. 开机调试信息 */
+    /* 10. 开机调试信息 */
     UART_Printf_Debug("\r\n================================\r\n");
     UART_Printf_Debug("  Ball Balance Car - Line Following (Task 2)\r\n");
     UART_Printf_Debug("  MCU: MSPM0G3507\r\n");
@@ -494,5 +426,6 @@ void AppMain_init(void)
  * ============================================================ */
 void AppMain_run(void)
 {
+    Button_Update(SystemTick_GetMilliseconds());
     LineFollow_StateMachine();
 }
