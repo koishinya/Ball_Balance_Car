@@ -47,17 +47,6 @@ void PID_SetTargetRange(pid_ctrl_t *pid, float min, float max)
 }
 
 /* ============================================================
- *  复位PID
- * ============================================================ */
-void PID_Reset(pid_ctrl_t *pid)
-{
-    if (pid == NULL) return;
-    pid->integral   = 0.0f;
-    pid->prev_error = 0.0f;
-    pid->output     = 0.0f;
-}
-
-/* ============================================================
  *  PID计算 (位置式PID)
  *
  *  error = target - actual
@@ -109,15 +98,4 @@ int16_t PID_Compute(pid_ctrl_t *pid, float target, float actual)
 
     /* ---- 7. 返回整型PWM值 ---- */
     return (int16_t)output;
-}
-
-/* ============================================================
- *  设置/修改PID参数 (在线调参)
- * ============================================================ */
-void PID_SetParam(pid_ctrl_t *pid, float kp, float ki, float kd)
-{
-    if (pid == NULL) return;
-    pid->Kp = kp;
-    pid->Ki = ki;
-    pid->Kd = kd;
 }

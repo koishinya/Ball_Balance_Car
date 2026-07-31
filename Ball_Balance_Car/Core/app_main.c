@@ -43,6 +43,7 @@ volatile lf_state_t   g_lf_state        = LF_IDLE;
 volatile uint32_t     g_lap_start_ms    = 0;
 volatile uint8_t      g_a_line_count    = 0;
 volatile uint8_t      g_lap_count       = 0;
+volatile uint8_t      g_a_point_armed   = 1;   // 1=允许检测A点, 0=必须先离开A点再检测
 
 /* ---- 速度PID目标 (由line_follower设置, 速度PID读取) ---- */
 volatile int16_t g_target_speed_left  = 0;
@@ -51,6 +52,10 @@ volatile int16_t g_target_speed_right = 0;
 /* ---- PID控制器实例 ---- */
 static pid_ctrl_t g_pid_left;
 static pid_ctrl_t g_pid_right;
+
+/* ---- 编码器追踪: 保存上次绝对值, 用于计算20ms增量 ---- */
+static int32_t g_last_enc_left  = 0;
+static int32_t g_last_enc_right = 0;
 
 /* ============================================================
  *  PID参数 (速度闭环, 内环)
@@ -75,7 +80,7 @@ static pid_ctrl_t g_pid_right;
 void TIMG0_IRQHandler(void)
 {
     /* 清除中断标志 */
-    DL_Timer_clearInterruptStatus(TIMER_0_INST, DL_TIMER_INTERRUPT_LOAD_EVENT);
+    DL_Timer_clearInterruptStatus(TIMER_0_INST, DL_TIMER_INTERRUPT_ZERO_EVENT);
 
     /* 每20ms累计毫秒数 */
     g_sys_tick_ms += MS_PER_TICK;
@@ -83,7 +88,7 @@ void TIMG0_IRQHandler(void)
     /* 20ms标志: 巡线控制用 */
     g_sys_tick_20ms = 1;
 
-    /* 每5次中断(100ms): 速度PID用 */
+    /* 每5次中断(100ms): 里程计+调试输出 */
     if ((g_sys_tick_ms % 100) == 0)
     {
         g_sys_tick_100ms = 1;
@@ -102,16 +107,22 @@ void PID_InitAll(void)
 }
 
 /* ============================================================
- *  PID速度控制 (每100ms调用)
+ *  PID速度控制 (每20ms调用, 与巡线PID同频)
  *
- *  读取编码器周期计数值作为"实际速度",
- *  与目标速度(g_target_speed_left/right)比较,
- *  输出PWM控制量。
+ *  用绝对编码器计算20ms增量, ×5换算为100ms单位,
+ *  使SPEED_CRUISE等常量和PID参数语义不变。
  * ============================================================ */
 void PID_SpeedControl(void)
 {
-    int16_t speed_left  = Encoder_GetCountLeft();
-    int16_t speed_right = Encoder_GetCountRight();
+    int32_t abs_left  = Encoder_GetAbsCountLeft();
+    int32_t abs_right = Encoder_GetAbsCountRight();
+
+    /* 20ms增量 ×5 = counts/100ms (与SPEED_*目标值单位对齐) */
+    int16_t speed_left  = (int16_t)((abs_left  - g_last_enc_left)  * 5);
+    int16_t speed_right = (int16_t)((abs_right - g_last_enc_right) * 5);
+
+    g_last_enc_left  = abs_left;
+    g_last_enc_right = abs_right;
 
     int16_t pwm_left  = PID_Compute(&g_pid_left,
                                     (float)g_target_speed_left,
@@ -181,22 +192,12 @@ void LED_SetHome(void)
         GPIO_LED2_GREEN_LED2_GREEN_PIN);
 }
 
-void LED_SetError(void)
-{
-    DL_GPIO_clearPins(GPIO_LED2_BLUE_PORT,
-        GPIO_LED2_BLUE_LED2_BLUE_PIN);
-    DL_GPIO_clearPins(GPIO_LED2_GREEN_PORT,
-        GPIO_LED2_GREEN_LED2_GREEN_PIN);
-    DL_GPIO_setPins(GPIO_LED2_RED_PORT,
-        GPIO_LED2_RED_LED2_RED_PIN);
-}
-
 /* ============================================================
  *  循迹模式初始化
  * ============================================================ */
 void LineFollow_Init(void)
 {
-    /* 巡线传感器初始化 (I2C) */
+    /* 巡线传感器初始化 (UART1) */
     LineSensor_Init();
 
     /* 巡线PID + 里程计初始化 */
@@ -207,6 +208,7 @@ void LineFollow_Init(void)
     g_lap_count    = 0;
     g_a_line_count = 0;
     g_lap_start_ms = 0;
+    g_a_point_armed = 1;   // 允许出发检测
 
     /* 目标距离: 一圈 */
     LineFollower_SetTargetDistance(LAP_DISTANCE_MM);
@@ -233,7 +235,7 @@ void LineFollow_Init(void)
 void LineFollow_StateMachine(void)
 {
     /* ---- 20ms任务: 巡线控制 + A点检测 ---- */
-    if (g_sys_tick_20ms)
+    if (+g_sys_tick_20ms)
     {
         g_sys_tick_20ms = 0;
 
@@ -257,8 +259,9 @@ void LineFollow_StateMachine(void)
             Odometer_Reset();
 
             /* 重置A点检测状态 */
-            g_a_line_count = 0;
-            g_lap_count    = 0;
+            g_a_line_count  = 0;
+            g_lap_count     = 0;
+            g_a_point_armed = 1;   // 允许出发检测
 
             /* 记录起步时刻 */
             g_lap_start_ms = g_sys_tick_ms;
@@ -289,33 +292,42 @@ void LineFollow_StateMachine(void)
             /* ---- 3. 巡线控制 (设目标速度) ---- */
             LineFollower_Control(pos, raw, dist);
 
-            /* ---- 4. A点启停线检测 ---- */
+            /* ---- 4. A点启停线检测 (带离开互锁) ---- */
             bool is_a_line = LineSensor_IsALine(raw);
 
-            if (is_a_line)
+            if (is_a_line && g_a_point_armed)
             {
+                /* 看到A点粗线, 且"检测已武装" → 计数 */
                 g_a_line_count++;
                 if (g_a_line_count >= A_LINE_CONFIRM_CNT)
                 {
                     /* 稳定检测到A点 */
                     if (g_lap_count == 0)
                     {
-                        /* 第一次过A点 → 出发, 已开始计时 */
-                        g_lap_count = 1;
+                        /* 第一次过A点 → 出发! */
+                        g_lap_count      = 1;
+                        g_a_line_count   = 0;
+                        g_a_point_armed  = 0;   // ★ 卸除武装: 必须先离开A点才能再次检测
                         UART_Printf_Debug("[LF] A-point detected (start)\r\n");
                     }
                     else if (g_lap_count == 1)
                     {
-                        /* 第二次过A点 → 完成一圈! */
+                        /* 第二次过A点 → 一圈完成! */
                         g_lap_count = 2;
                         UART_Printf_Debug("[LF] A-point detected (finish), stopping\r\n");
                         g_lf_state = LF_STOPPING;
                     }
                 }
             }
-            else
+            else if (!is_a_line && !g_a_point_armed)
             {
-                /* 不在A点上, 重置计数 */
+                /* ★ 关键: 车已经离开了A点区域 → 重新武装, 允许下一次A点检测 */
+                g_a_point_armed = 1;
+                g_a_line_count  = 0;
+            }
+            else if (!is_a_line)
+            {
+                /* 不在A点上, 重置计数 (正常巡线中的短暂误触发恢复) */
                 g_a_line_count = 0;
             }
 
@@ -389,18 +401,18 @@ void LineFollow_StateMachine(void)
             g_lf_state = LF_IDLE;
             break;
         }
+
+        /* ---- 速度PID: 20ms刷新, 响应巡线PID的最新目标速度 ---- */
+        PID_SpeedControl();
     }
 
-    /* ---- 100ms任务: 里程计 + 速度PID + 调试 ---- */
+    /* ---- 100ms任务: 里程计 + 调试 ---- */
     if (g_sys_tick_100ms)
     {
         g_sys_tick_100ms = 0;
 
         /* 更新里程计 */
         Odometer_Update();
-
-        /* 速度PID控制 (内环) */
-        PID_SpeedControl();
 
         /* 调试输出 (每500ms) */
         if (g_lf_state == LF_RUNNING)
@@ -464,8 +476,9 @@ void AppMain_init(void)
     /* 8. 使能全局中断 */
     NVIC_EnableIRQ(TIMER_0_INST_INT_IRQN);       /* TIMG0: 20ms系统节拍 */
     DL_TimerG_startCounter(TIMER_0_INST);          /* 启动定时器计数 */
-    NVIC_EnableIRQ(GPIO_ENCODER_RIGHT_INT_IRQN); /* GPIOA: 右编码器 */
-    NVIC_EnableIRQ(GPIO_ENCODER_LEFT_INT_IRQN);  /* GPIOB: 左编码器 */
+    NVIC_EnableIRQ(GPIO_ENCODER_RIGHT_INT_IRQN);        /* GPIOA: 右编码器 */
+    NVIC_EnableIRQ(GPIO_ENCODER_LEFT_INT_IRQN);         /* GPIOB: 左编码器 */
+    NVIC_EnableIRQ(UART_LINE_SENSOR_INST_INT_IRQN);    /* UART1: 巡线传感器RX */
     __enable_irq();
 
     /* 9. 开机调试信息 */

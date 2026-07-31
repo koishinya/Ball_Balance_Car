@@ -49,6 +49,7 @@ extern volatile lf_state_t   g_lf_state;      // 循迹模式状态
 extern volatile uint32_t g_lap_start_ms;      // 起步时刻 (ms)
 extern volatile uint8_t  g_a_line_count;      // A点确认计数
 extern volatile uint8_t  g_lap_count;         // 圈数计数
+extern volatile uint8_t  g_a_point_armed;     // A点检测武装 (1=允许, 0=必须先离开再检测)
 
 /* ---- PID速度目标 ---- */
 extern volatile int16_t g_target_speed_left;
@@ -66,7 +67,6 @@ void LineFollow_StateMachine(void);
 void LED_SetBlue(void);
 void LED_SetArrived(void);
 void LED_SetHome(void);
-void LED_SetError(void);
 
 /* ============================================================
  *  按键处理 (S2 = PB21, PULL_UP, 按下=低电平)

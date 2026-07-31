@@ -47,7 +47,7 @@
  *  编码器参数
  * ============================================================ */
 #define ENCODER_PPR            500     // 物理线数
-#define ENCODER_MULTIPLIER     4       // 4倍频 (AB双边沿)
+#define ENCODER_MULTIPLIER     2       // 2倍频 (仅A相双边沿中断)
 #define ENCODER_RESOLUTION     (ENCODER_PPR * ENCODER_MULTIPLIER)  // 2000计数/转
 
 #define WHEEL_DIAMETER_MM      48      // 轮径
@@ -58,31 +58,12 @@
  *  转弯参数
  * ============================================================ */
 #define WHEEL_TREAD_MM         120
-#define TURN_PULSES_PER_90     2500    // 大约值, 实测校准
-
-/* ============================================================
- *  方向枚举
- * ============================================================ */
-typedef enum {
-    MOTOR_STOP   = 0,
-    MOTOR_FORWARD,
-    MOTOR_BACKWARD
-} motor_dir_t;
-
-/* ============================================================
- *  编码器读取模式
- * ============================================================ */
-typedef enum {
-    ENC_MODE_PERIODIC = 0,  // 读取后清零 (PID速度控制用)
-    ENC_MODE_ABSOLUTE       // 读取不清零 (里程计用)
-} encoder_mode_t;
 
 /* ============================================================
  *  函数声明
  * ============================================================ */
 
 /* ---- 电机控制 ---- */
-void Motor_Init(void);
 void Motor_SetSpeed(int16_t left_speed, int16_t right_speed);
 void Motor_Brake(void);
 void Motor_Coast(void);
@@ -93,19 +74,12 @@ int16_t Encoder_GetCountLeft(void);
 int16_t Encoder_GetCountRight(void);
 int32_t Encoder_GetAbsCountLeft(void);
 int32_t Encoder_GetAbsCountRight(void);
-void Encoder_ResetCountLeft(void);
-void Encoder_ResetCountRight(void);
-void Encoder_SetMode(encoder_mode_t mode);
-encoder_mode_t Encoder_GetMode(void);
 
 /* ---- 编码器中断解码 (在GPIO中断中调用) ---- */
 void Encoder_Left_Decode(void);
 void Encoder_Right_Decode(void);
 
 /* ---- 里程计 ---- */
-float Motor_GetDistanceLeft(void);
-float Motor_GetDistanceRight(void);
 void Motor_ResetOdometer(void);
-void Motor_GetTotalPulses(int32_t *left, int32_t *right);
 
 #endif /* __MOTOR_H__ */

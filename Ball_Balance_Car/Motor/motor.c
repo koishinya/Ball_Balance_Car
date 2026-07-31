@@ -38,9 +38,6 @@ static volatile int32_t g_enc_right_abs = 0;
 static uint8_t s_last_ab_left  = 0;
 static uint8_t s_last_ab_right = 0;
 
-/* ---- 编码器读取模式 ---- */
-static encoder_mode_t g_enc_mode = ENC_MODE_PERIODIC;
-
 /* ============================================================
  *  PWM定时器宏 (从ti_msp_dl_config.h映射)
  * ============================================================ */
@@ -129,31 +126,26 @@ void Encoder_Right_Decode(void)
 }
 
 /* ============================================================
- *  GPIOA中断服务函数 (右编码器: PA24/PA17)
+ *  GROUP1中断服务函数 (GPIOA右编码器PA24/PA17 + GPIOB左编码器PB19/PB18)
+ *  MSPM0G3507将GPIOA和GPIOB合并在同一个中断GROUP1中
  * ============================================================ */
-void GPIOA_IRQHandler(void)
+void GROUP1_IRQHandler(void)
 {
-    uint32_t pins = GPIO_ENCODER_RIGHT_PHASE_AR_PIN | GPIO_ENCODER_RIGHT_PHASE_BR_PIN;
-    uint32_t pending = DL_GPIO_getEnabledInterruptStatus(GPIOA, pins);
-
-    if (pending)
+    /* 右编码器 (GPIOA: PA24/PA17) */
+    uint32_t pa_pins = GPIO_ENCODER_RIGHT_PHASE_AR_PIN | GPIO_ENCODER_RIGHT_PHASE_BR_PIN;
+    uint32_t pa_pending = DL_GPIO_getEnabledInterruptStatus(GPIOA, pa_pins);
+    if (pa_pending)
     {
-        DL_GPIO_clearInterruptStatus(GPIOA, pending);
+        DL_GPIO_clearInterruptStatus(GPIOA, pa_pending);
         Encoder_Right_Decode();
     }
-}
 
-/* ============================================================
- *  GPIOB中断服务函数 (左编码器: PB19/PB18)
- * ============================================================ */
-void GPIOB_IRQHandler(void)
-{
-    uint32_t pins = GPIO_ENCODER_LEFT_PHASE_AL_PIN | GPIO_ENCODER_LEFT_PHASE_BL_PIN;
-    uint32_t pending = DL_GPIO_getEnabledInterruptStatus(GPIOB, pins);
-
-    if (pending)
+    /* 左编码器 (GPIOB: PB19/PB18) */
+    uint32_t pb_pins = GPIO_ENCODER_LEFT_PHASE_AL_PIN | GPIO_ENCODER_LEFT_PHASE_BL_PIN;
+    uint32_t pb_pending = DL_GPIO_getEnabledInterruptStatus(GPIOB, pb_pins);
+    if (pb_pending)
     {
-        DL_GPIO_clearInterruptStatus(GPIOB, pending);
+        DL_GPIO_clearInterruptStatus(GPIOB, pb_pending);
         Encoder_Left_Decode();
     }
 }
@@ -181,8 +173,6 @@ void Encoder_Init(void)
     uint8_t bR = (DL_GPIO_readPins(GPIO_ENCODER_RIGHT_PORT,
                    GPIO_ENCODER_RIGHT_PHASE_BR_PIN) != 0) ? 1 : 0;
     s_last_ab_right = (aR << 1) | bR;
-
-    g_enc_mode = ENC_MODE_PERIODIC;
 }
 
 /* ============================================================
@@ -224,15 +214,6 @@ static void SetSingleMotorAT8236(int16_t speed,
         SetPWM(ch_in1, 0);
         SetPWM(ch_in2, 0);
     }
-}
-
-/* ============================================================
- *  电机初始化
- * ============================================================ */
-void Motor_Init(void)
-{
-    /* PWM由SysConfig初始化, 这里只需初始刹车 */
-    Motor_Brake();
 }
 
 /* ============================================================
@@ -325,60 +306,12 @@ int32_t Encoder_GetAbsCountRight(void)
 }
 
 /* ============================================================
- *  清零编码器
- * ============================================================ */
-void Encoder_ResetCountLeft(void)
-{
-    __disable_irq();
-    g_enc_left_period = 0;
-    __enable_irq();
-}
-
-void Encoder_ResetCountRight(void)
-{
-    __disable_irq();
-    g_enc_right_period = 0;
-    __enable_irq();
-}
-
-/* ============================================================
- *  设置/获取编码器模式
- * ============================================================ */
-void Encoder_SetMode(encoder_mode_t mode)
-{
-    g_enc_mode = mode;
-}
-
-encoder_mode_t Encoder_GetMode(void)
-{
-    return g_enc_mode;
-}
-
-/* ============================================================
  *  里程计
  * ============================================================ */
-float Motor_GetDistanceLeft(void)
-{
-    return (float)Encoder_GetAbsCountLeft() * DISTANCE_PER_COUNT;
-}
-
-float Motor_GetDistanceRight(void)
-{
-    return (float)Encoder_GetAbsCountRight() * DISTANCE_PER_COUNT;
-}
-
 void Motor_ResetOdometer(void)
 {
     __disable_irq();
     g_enc_left_abs  = 0;
     g_enc_right_abs = 0;
-    __enable_irq();
-}
-
-void Motor_GetTotalPulses(int32_t *left, int32_t *right)
-{
-    __disable_irq();
-    *left  = g_enc_left_abs;
-    *right = g_enc_right_abs;
     __enable_irq();
 }

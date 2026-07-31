@@ -17,6 +17,7 @@
 #include "../Motor/motor.h"
 #include "../Motor/pid.h"
 #include "ti_msp_dl_config.h"
+#include "../Core/app_main.h"
 #include <stdlib.h>  // for abs()
 
 /* ============================================================
@@ -102,21 +103,7 @@ void LineFollower_Control(int16_t line_pos, uint8_t raw, float distance_mm)
     target_left  = g_base_speed + (int16_t)differential;
     target_right = g_base_speed - (int16_t)differential;
 
-    /* ---- 5. 设置目标速度 (速度PID在100ms周期接手) ---- */
-    /* 注意: g_target_speed_left/right 是 app_main.c 中的全局变量 */
-    /* 通过Motor_SetSpeed的速度PID目标来间接控制 */
-    /* 电机速度由外部的 PID_SpeedControl() 每100ms执行 */
-
-    /* 这里设置外部全局变量的方式, 取决于app_main.c的具体实现 */
-    /* 实际上现在我们直接调用Motor_SetSpeed为目标值会产生抖动 */
-    /* 应该通过速度PID来平滑控制 */
-
-    /* 为了与现有速度PID框架配合, 设置目标速度值的全局变量 */
-    /* 这些变量在app_main.c中定义 */
-    /* 与 app_main.h 中的 volatile 声明保持一致 */
-    extern volatile int16_t g_target_speed_left;
-    extern volatile int16_t g_target_speed_right;
-
+    /* ---- 5. 写入目标速度 (速度PID在100ms周期接手) ---- */
     g_target_speed_left  = target_left;
     g_target_speed_right = target_right;
 }

@@ -62,12 +62,6 @@ void PID_Init(pid_ctrl_t *pid,
 void PID_SetTargetRange(pid_ctrl_t *pid, float min, float max);
 
 /**
- * @brief  复位PID (清零积分项和上次误差)
- * @param  pid : PID控制器结构体指针
- */
-void PID_Reset(pid_ctrl_t *pid);
-
-/**
  * @brief  PID计算 (位置式PID)
  * @param  pid    : PID控制器结构体指针
  * @param  target : 目标值 (期望速度)
@@ -81,14 +75,5 @@ void PID_Reset(pid_ctrl_t *pid);
  *         output = error * Kp + integral + derivative
  */
 int16_t PID_Compute(pid_ctrl_t *pid, float target, float actual);
-
-/**
- * @brief  设置/修改PID参数 (在线调参用)
- * @param  pid : PID控制器结构体指针
- * @param  kp  : 新的比例系数
- * @param  ki  : 新的积分系数
- * @param  kd  : 新的微分系数
- */
-void PID_SetParam(pid_ctrl_t *pid, float kp, float ki, float kd);
 
 #endif /* __PID_H__ */
