@@ -1,9 +1,9 @@
 #ifndef BUILD_CONFIG_H
 #define BUILD_CONFIG_H
 
-/* Set to 1 for isolated board tests; set to 0 for the formal application. */
+/* Test modes: 21 for motor S2, 22 for encoder UART. */
 #ifndef BOARD_IO_TEST_MODE
-#define BOARD_IO_TEST_MODE (0)
+#define BOARD_IO_TEST_MODE (0000)
 #endif
 
 #endif
