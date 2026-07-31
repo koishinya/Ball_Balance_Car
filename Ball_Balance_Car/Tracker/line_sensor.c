@@ -1,151 +1,256 @@
 /**
- * ============================================================
- *  line_sensor.c - YB-MUX04-2.0 8路红外巡线传感器驱动
- *
- *  通信: UART1 (PB4=TX, PB7=RX), 115200-8N1
- *  协议: MCU发送 $0,0,1# → 模块循环回复 $D,x1:v,...,x8:v#
- *  接线: 模块TX→PB7, 模块RX→PB4, 模块GND→GND, 模块5V→5V
- *  SysConfig实例: UART_LINE_SENSOR (原UART_K230)
- * ============================================================
+ * @file line_sensor.c
+ * @brief UART frame receiver and line-deviation estimator for YB-MUX04-2.0.
  */
 
 #include "line_sensor.h"
+
 #include "ti_msp_dl_config.h"
 
-/* ---- 局部状态 ---- */
-static volatile uint8_t  g_raw_value      = 0;   // ISR写入, 主循环读取
-static volatile bool     g_frame_received = false; // ISR置位, 主循环清除
-static int16_t  g_line_position = 0;
-static uint8_t  g_lost_count    = 0;
-static bool     g_is_lost       = false;
-static uint16_t g_no_data_ticks = 0;      // 无数据计数, 用于命令重发
+#define LINE_SENSOR_START_COMMAND             "$0,0,1#"
+#define LINE_SENSOR_RETRY_INTERVAL_MS         (100U)
+#define LINE_SENSOR_FRAME_TIMEOUT_MS          (300U)
+#define LINE_SENSOR_MAX_START_RETRIES         (3U)
 
-/* ---- 帧解析状态机: 0=等$, 1=等D, 2=等,, 3=字段, 4=取值 ---- */
-static uint8_t  g_parse_state   = 0;
-static uint8_t  g_field_index   = 0;
-static uint8_t  g_temp_value    = 0;
+typedef enum {
+    PARSE_WAIT_START = 0,
+    PARSE_WAIT_TYPE,
+    PARSE_WAIT_HEADER_COMMA,
+    PARSE_WAIT_FIELD_X,
+    PARSE_WAIT_FIELD_INDEX,
+    PARSE_WAIT_FIELD_COLON,
+    PARSE_WAIT_FIELD_VALUE,
+    PARSE_WAIT_FIELD_COMMA,
+    PARSE_WAIT_END
+} line_sensor_parse_state_t;
 
-/* 前向声明: ISR中调用 */
-static void parse_byte(uint8_t b);
+/* Updated only by the UART interrupt after a complete, validated frame. */
+static volatile uint8_t s_line_mask;
+static volatile uint32_t s_frame_sequence;
 
-/* ---- UART1 RX中断: 硬件FIFO半满时触发, 逐字节喂解析器 ---- */
+static line_sensor_parse_state_t s_parse_state;
+static uint8_t s_field_index;
+static uint8_t s_candidate_mask;
+
+/* Communication supervision is owned by the cooperative caller. */
+static uint32_t s_observed_sequence;
+static uint32_t s_last_frame_ms;
+static uint32_t s_last_command_ms;
+static uint8_t s_retry_count;
+static bool s_communication_healthy;
+
+static void LineSensor_ParseByte(uint8_t byte);
+static void LineSensor_ResetParser(void);
+static void LineSensor_SendStartCommand(void);
+static uint32_t LineSensor_ReadFrameSequence(void);
+static bool LineSensor_Elapsed(uint32_t now_ms, uint32_t then_ms,
+                               uint32_t interval_ms);
+
 void UART1_IRQHandler(void)
 {
-    int count = 0;
-    while (!DL_UART_isRXFIFOEmpty(UART_LINE_SENSOR_INST) && count < 16) {
-        parse_byte(DL_UART_receiveData(UART_LINE_SENSOR_INST));
-        count++;
-    }
-}
+    uint32_t status = DL_UART_getEnabledInterruptStatus(
+        UART_LINE_SENSOR_INST, DL_UART_INTERRUPT_OVERRUN_ERROR);
 
-/* ---- 解析一个字节 ---- */
-static void parse_byte(uint8_t b)
-{
-    switch (g_parse_state) {
-    case 0: g_parse_state = (b == '$') ? 1 : 0; break;
-    case 1: g_parse_state = (b == 'D') ? 2 : 0; break;
-    case 2:
-        if (b == ',') { g_parse_state = 3; g_field_index = 0; g_temp_value = 0; }
-        else g_parse_state = 0;
-        break;
-    case 3:
-        if (b == ':') g_parse_state = 4;
-        else if (b == '#') {
-            g_raw_value      = g_temp_value;
-            g_frame_received = true;
-            g_parse_state    = 0;
-        }
-        break;
-    case 4:
-        if (b == '1' && g_field_index < 8) g_temp_value |= (1 << g_field_index);
-        g_field_index++;
-        g_parse_state = 3;
-        break;
+    if ((status & DL_UART_INTERRUPT_OVERRUN_ERROR) != 0U) {
+        LineSensor_ResetParser();
+        DL_UART_clearInterruptStatus(
+            UART_LINE_SENSOR_INST, DL_UART_INTERRUPT_OVERRUN_ERROR);
     }
-}
 
-/* ---- 发送启动命令 ---- */
-static void send_start_cmd(void)
-{
-    const char *cmd = YB_MUX04_CMD_DIGITAL;
-    while (*cmd) {
-        while (DL_UART_isTXFIFOFull(UART_LINE_SENSOR_INST)) { }
-        DL_UART_transmitData(UART_LINE_SENSOR_INST, (uint8_t)(*cmd));
-        cmd++;
+    while (!DL_UART_isRXFIFOEmpty(UART_LINE_SENSOR_INST)) {
+        LineSensor_ParseByte(DL_UART_receiveData(UART_LINE_SENSOR_INST));
     }
 }
 
 void LineSensor_Init(void)
 {
-    g_parse_state  = 0;
-    g_field_index  = 0;
-    g_temp_value   = 0;
-    g_raw_value    = 0;
-    g_no_data_ticks = 0;
+    s_line_mask = 0U;
+    s_frame_sequence = 0U;
+    LineSensor_ResetParser();
 
-    send_start_cmd();
+    s_observed_sequence = 0U;
+    s_last_frame_ms = 0U;
+    s_last_command_ms = 0U;
+    s_retry_count = 0U;
+    s_communication_healthy = false;
 
-    g_line_position = 0;
-    g_lost_count    = 0;
-    g_is_lost       = false;
+    LineSensor_SendStartCommand();
 }
 
-uint8_t LineSensor_Read(void)
+void LineSensor_Service(uint32_t now_ms)
 {
-    /* g_raw_value由ISR异步更新, 此处检查是否在最近20ms内收到过完整帧 */
-    if (g_frame_received) {
-        g_frame_received = false;
-        g_no_data_ticks  = 0;
-    } else {
-        g_no_data_ticks++;
-        /* 超1秒(50次×20ms)未收到完整帧则重发启动命令 */
-        if (g_no_data_ticks >= 50) {
-            g_no_data_ticks = 0;
-            send_start_cmd();
+    uint32_t frame_sequence = LineSensor_ReadFrameSequence();
+
+    if (frame_sequence != s_observed_sequence) {
+        s_observed_sequence = frame_sequence;
+        s_last_frame_ms = now_ms;
+        s_retry_count = 0U;
+        s_communication_healthy = true;
+    } else if (s_communication_healthy &&
+               LineSensor_Elapsed(now_ms, s_last_frame_ms,
+                                  LINE_SENSOR_FRAME_TIMEOUT_MS)) {
+        s_communication_healthy = false;
+    }
+
+    if (!s_communication_healthy &&
+        (s_retry_count < LINE_SENSOR_MAX_START_RETRIES) &&
+        LineSensor_Elapsed(now_ms, s_last_command_ms,
+                           LINE_SENSOR_RETRY_INTERVAL_MS)) {
+        LineSensor_SendStartCommand();
+        s_last_command_ms = now_ms;
+        s_retry_count++;
+    }
+}
+
+int16_t LineSensor_GetDeviation(void)
+{
+    static const int8_t weights[8] = { -7, -5, -3, -1, 1, 3, 5, 7 };
+    uint8_t line_mask;
+    int16_t sum = 0;
+    uint8_t count = 0U;
+    uint8_t index;
+
+    if (!s_communication_healthy) {
+        return LINE_SENSOR_DEVIATION_LOST;
+    }
+
+    line_mask = s_line_mask;
+    for (index = 0U; index < 8U; index++) {
+        if ((line_mask & (uint8_t)(1U << index)) != 0U) {
+            sum += weights[index];
+            count++;
         }
     }
 
-    uint8_t data = g_raw_value;
-
-    if (data == 0x00) {
-        g_lost_count++;
-        if (g_lost_count >= LOST_THRESHOLD) g_is_lost = true;
-    } else {
-        g_lost_count = 0;
-        g_is_lost    = false;
-    }
-
-    return data;
+    return (count == 0U) ? LINE_SENSOR_DEVIATION_LOST : (int16_t)(sum / count);
 }
 
-uint8_t LineSensor_CountConsecutiveBlack(uint8_t raw)
+bool LineSensor_IsCommunicationHealthy(void)
 {
-    uint8_t max_cnt = 0, cur_cnt = 0;
-    for (int i = 0; i < 8; i++) {
-        if (raw & (1 << i)) { cur_cnt++; if (cur_cnt > max_cnt) max_cnt = cur_cnt; }
-        else cur_cnt = 0;
-    }
-    return max_cnt;
+    return s_communication_healthy;
 }
 
-bool LineSensor_IsALine(uint8_t raw)
-    { return (LineSensor_CountConsecutiveBlack(raw) >= A_LINE_MIN_BLACK); }
-
-bool     LineSensor_IsLost(void)    { return g_is_lost; }
-uint8_t  LineSensor_GetRaw(void)    { return g_raw_value; }
-
-int16_t LineSensor_GetPosition(void)
+static void LineSensor_ParseByte(uint8_t byte)
 {
-    static const int16_t w[8] = { -350, -250, -150, -50, 50, 150, 250, 350 };
-    uint8_t raw = g_raw_value;
-    int32_t sum_w = 0, sum_a = 0;
+    switch (s_parse_state) {
+    case PARSE_WAIT_START:
+        if (byte == '$') {
+            s_parse_state = PARSE_WAIT_TYPE;
+        }
+        break;
 
-    if (raw == 0x00 || g_is_lost) { g_line_position = 0x7FFF; return 0x7FFF; }
-    if (raw == 0xFF)              { g_line_position = 0;      return 0;      }
+    case PARSE_WAIT_TYPE:
+        if (byte == 'D') {
+            s_parse_state = PARSE_WAIT_HEADER_COMMA;
+        } else {
+            LineSensor_ResetParser();
+            if (byte == '$') {
+                s_parse_state = PARSE_WAIT_TYPE;
+            }
+        }
+        break;
 
-    for (int i = 0; i < 8; i++)
-        if (raw & (1 << i)) { sum_w += w[i]; sum_a++; }
+    case PARSE_WAIT_HEADER_COMMA:
+        if (byte == ',') {
+            s_field_index = 0U;
+            s_candidate_mask = 0U;
+            s_parse_state = PARSE_WAIT_FIELD_X;
+        } else {
+            LineSensor_ResetParser();
+        }
+        break;
 
-    g_line_position = (sum_a > 0) ? (int16_t)(sum_w / sum_a) : 0x7FFF;
-    return g_line_position;
+    case PARSE_WAIT_FIELD_X:
+        if (byte == 'x') {
+            s_parse_state = PARSE_WAIT_FIELD_INDEX;
+        } else {
+            LineSensor_ResetParser();
+        }
+        break;
+
+    case PARSE_WAIT_FIELD_INDEX:
+        if (byte == (uint8_t)('1' + s_field_index)) {
+            s_parse_state = PARSE_WAIT_FIELD_COLON;
+        } else {
+            LineSensor_ResetParser();
+        }
+        break;
+
+    case PARSE_WAIT_FIELD_COLON:
+        if (byte == ':') {
+            s_parse_state = PARSE_WAIT_FIELD_VALUE;
+        } else {
+            LineSensor_ResetParser();
+        }
+        break;
+
+    case PARSE_WAIT_FIELD_VALUE:
+        if (byte == '0') {
+            s_candidate_mask |= (uint8_t)(1U << s_field_index);
+        } else if (byte != '1') {
+            LineSensor_ResetParser();
+            break;
+        }
+
+        s_parse_state = (s_field_index == 7U) ? PARSE_WAIT_END
+                                               : PARSE_WAIT_FIELD_COMMA;
+        break;
+
+    case PARSE_WAIT_FIELD_COMMA:
+        if (byte == ',') {
+            s_field_index++;
+            s_parse_state = PARSE_WAIT_FIELD_X;
+        } else {
+            LineSensor_ResetParser();
+        }
+        break;
+
+    case PARSE_WAIT_END:
+        if (byte == '#') {
+            s_line_mask = s_candidate_mask;
+            s_frame_sequence++;
+        }
+        LineSensor_ResetParser();
+        break;
+
+    default:
+        LineSensor_ResetParser();
+        break;
+    }
+}
+
+static void LineSensor_ResetParser(void)
+{
+    s_parse_state = PARSE_WAIT_START;
+    s_field_index = 0U;
+    s_candidate_mask = 0U;
+}
+
+static void LineSensor_SendStartCommand(void)
+{
+    const char *command = LINE_SENSOR_START_COMMAND;
+
+    while (*command != '\0') {
+        while (DL_UART_isTXFIFOFull(UART_LINE_SENSOR_INST)) {
+        }
+        DL_UART_transmitData(UART_LINE_SENSOR_INST, (uint8_t)*command);
+        command++;
+    }
+}
+
+static uint32_t LineSensor_ReadFrameSequence(void)
+{
+    uint32_t primask = __get_PRIMASK();
+    uint32_t frame_sequence;
+
+    __disable_irq();
+    frame_sequence = s_frame_sequence;
+    __set_PRIMASK(primask);
+    return frame_sequence;
+}
+
+static bool LineSensor_Elapsed(uint32_t now_ms, uint32_t then_ms,
+                               uint32_t interval_ms)
+{
+    return ((uint32_t)(now_ms - then_ms) >= interval_ms);
 }

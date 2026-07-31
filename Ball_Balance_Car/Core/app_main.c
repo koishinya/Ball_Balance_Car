@@ -1,3 +1,7 @@
+#include "../Config/build_config.h"
+
+#if BOARD_IO_TEST_MODE == 0
+
 /**
  * ============================================================
  *  app_main.c - H题 车载平衡滚球运动控制系统 黑线循迹任务
@@ -410,6 +414,7 @@ void AppMain_init(void)
     SystemTick_Init();
     NVIC_EnableIRQ(GPIO_ENCODER_RIGHT_INT_IRQN);        /* GPIOA: 右编码器 */
     NVIC_EnableIRQ(GPIO_ENCODER_LEFT_INT_IRQN);         /* GPIOB: 左编码器 */
+    NVIC_EnableIRQ(UART_0_INST_INT_IRQN);              /* UART0: 调试TX */
     NVIC_EnableIRQ(UART_LINE_SENSOR_INST_INT_IRQN);    /* UART1: 巡线传感器RX */
     __enable_irq();
 
@@ -429,3 +434,5 @@ void AppMain_run(void)
     Button_Update(SystemTick_GetMilliseconds());
     LineFollow_StateMachine();
 }
+
+#endif /* BOARD_IO_TEST_MODE == 0 */
