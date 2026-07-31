@@ -8,6 +8,9 @@
 /* The project configures the CPU at 80 MHz; this is a 20 ms debounce delay. */
 #define MOTOR_S2_TEST_DEBOUNCE_CYCLES (1600000U)
 
+/* Keep the first suspended-wheel direction check at a modest drive level. */
+#define MOTOR_S2_TEST_PWM             (1200)
+
 #if (MOTOR_S2_TEST_PWM <= 0)
 #error "MOTOR_S2_TEST_PWM must be positive"
 #endif

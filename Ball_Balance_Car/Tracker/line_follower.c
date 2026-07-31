@@ -1,3 +1,8 @@
+#include "../Config/build_config.h"
+
+/* 测试模式只保留底层驱动和指定测试入口。 */
+#if BOARD_IO_TEST_MODE == 0
+
 /**
  * ============================================================
  *  line_follower.c - 黑线循迹控制器实现
@@ -184,3 +189,5 @@ float Odometer_GetProgress(void)
     if (g_target_distance <= 0.0f) return 0.0f;
     return g_odom_distance_mm / g_target_distance;
 }
+
+#endif /* BOARD_IO_TEST_MODE == 0 */
