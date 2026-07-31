@@ -1,126 +1,72 @@
-/**
- * ============================================================
- *  line_follower.h - 黑线循迹控制器
- *
- *  功能:
- *    1. 巡线PID: 线位置误差 → 左右轮差分速度
- *    2. 速度规划: 弯道减速 + A点逼近减速
- *    3. 里程计: 编码器追踪行驶距离
- *
- *  控制架构 (串级PID):
- *    外环: 巡线PID (20ms)  → 输出差分速度
- *    内环: 速度PID (100ms) → 输出PWM (复用Modules/pid.c)
- * ============================================================
- */
+#ifndef LINE_FOLLOWER_H
+#define LINE_FOLLOWER_H
 
-#ifndef __LINE_FOLLOWER_H__
-#define __LINE_FOLLOWER_H__
-
-#include <stdint.h>
 #include <stdbool.h>
+#include <stdint.h>
 
-/* ============================================================
- *  速度常量 (编码器脉冲数/100ms)
- *
- *  基于赛道参数 (6.14m一圈, 目标18s):
- *    SPEED_CRUISE   650 → 0.490 m/s (直道)
- *    SPEED_SLOW     350 → 0.264 m/s (弯道)
- *    SPEED_APPROACH 150 → 0.113 m/s (最后10cm逼近A点)
- * ============================================================ */
-#define SPEED_CRUISE        650
-#define SPEED_SLOW          350
-#define SPEED_APPROACH      150
+typedef enum {
+    LINE_FINISH_BY_DISTANCE = 0,
+    LINE_FINISH_BY_MARKER,
+} line_finish_mode_t;
 
-/* ============================================================
- *  巡线PID参数 (初始值, 需实测调参)
- * ============================================================ */
-#define LINE_KP             1.5f
-#define LINE_KI             0.01f
-#define LINE_KD             0.5f
-#define LINE_INT_LIMIT      100.0f
-#define LINE_OUTPUT_LIMIT   600.0f
+typedef enum {
+    LINE_FOLLOWER_IDLE = 0,
+    LINE_FOLLOWER_RUNNING,
+    LINE_FOLLOWER_ARRIVED,
+    LINE_FOLLOWER_FAULT_LINE,
+    LINE_FOLLOWER_FAULT_ROUTE,
+} line_follower_state_t;
 
-/* ============================================================
- *  里程计参数
- *
- *  编码器: 2000脉冲/转 (= 500PPR × 4倍频)
- *  轮径: 48mm
- *  每脉冲距离 = 48 × π / 2000 = 0.0754 mm
- * ============================================================ */
-#define DIST_PER_PULSE_MM   0.1508f     // 48mm*π / 1000 (2x解码)
-#define LAP_DISTANCE_MM     6140.0f     // 一圈总长 (实测修正)
-#define STOP_MARGIN_MM      50.0f       // 超距强制停车余量
+typedef struct {
+    float target_distance_mm;
+    float cruise_speed_mm_s;
+    float approach_speed_mm_s;
+    float decel_distance_mm;
+    float brake_lead_mm;
+    float marker_arm_distance_mm;
+    float overrun_distance_mm;
+    uint32_t line_loss_grace_ms;
+    uint32_t route_timeout_ms; /* 0 disables the route timeout. */
+    line_finish_mode_t finish_mode;
+} line_route_t;
 
-/* ============================================================
- *  弯道检测阈值
- *
- *  line_pos 放大100倍:
- *     |pos| < 80  (0.8)   → 直道
- *     |pos| < 200 (2.0)   → 中弯
- *     |pos| ≥ 200 (2.0)   → 急弯
- * ============================================================ */
-#define CURVE_MEDIUM        200
+typedef struct {
+    int16_t deviation;
+    bool line_valid;
+    bool finish_marker_detected;
+    float distance_mm;
+    uint32_t now_ms;
+} line_follower_input_t;
 
-/* ============================================================
- *  函数声明
- * ============================================================ */
+typedef struct {
+    float left_target_mm_s;
+    float right_target_mm_s;
+} line_follower_command_t;
 
-/**
- * @brief 初始化巡线控制器 (PID + 里程计)
- */
+typedef struct {
+    line_follower_state_t state;
+    int16_t deviation;
+    float base_speed_mm_s;
+    float steering_mm_s;
+    float left_target_mm_s;
+    float right_target_mm_s;
+    float distance_mm;
+    float remaining_mm;
+    uint32_t elapsed_ms;
+    uint32_t line_loss_ms;
+    bool finish_marker_armed;
+} line_follower_status_t;
+
 void LineFollower_Init(void);
 
-/**
- * @brief 巡线控制主函数 (每20ms调用一次)
- *
- * @param line_pos   线位置 (来自LineSensor_GetPosition, ×100定点)
- * @param raw        原始传感器值 (来自LineSensor_GetRaw)
- * @param distance_mm 当前里程计距离 (来自Odometer_GetDistanceMM)
- */
-void LineFollower_Control(int16_t line_pos, uint8_t raw, float distance_mm);
+bool LineFollower_Start(const line_route_t *route, uint32_t now_ms);
 
-/**
- * @brief 获取当前的base_speed
- * @return 速度值 (脉冲/100ms)
- */
-int16_t LineFollower_GetBaseSpeed(void);
+line_follower_state_t LineFollower_Update20ms(
+    const line_follower_input_t *input,
+    line_follower_command_t *command);
 
-/**
- * @brief 设置目标距离 (用于任务2/3切换)
- * @param dist_mm  目标距离 (mm)
- */
-void LineFollower_SetTargetDistance(float dist_mm);
+void LineFollower_Reset(void);
 
-/**
- * @brief 获取目标距离
- * @return float 目标距离 (mm)
- */
-float LineFollower_GetTargetDistance(void);
+void LineFollower_GetStatus(line_follower_status_t *status);
 
-/* ============================================================
- *  里程计接口
- * ============================================================ */
-
-/**
- * @brief 重置里程计 (清零行驶距离)
- */
-void Odometer_Reset(void);
-
-/**
- * @brief 更新里程计 (每100ms在速度PID前调用)
- */
-void Odometer_Update(void);
-
-/**
- * @brief 获取当前行驶距离 (mm)
- * @return float
- */
-float Odometer_GetDistanceMM(void);
-
-/**
- * @brief 获取行驶距离与目标距离的比值
- * @return float (0.0 ~ 1.0+)
- */
-float Odometer_GetProgress(void);
-
-#endif /* __LINE_FOLLOWER_H__ */
+#endif /* LINE_FOLLOWER_H */

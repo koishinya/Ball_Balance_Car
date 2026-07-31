@@ -10,6 +10,8 @@
 #include "Tests/wheel_speed_control_uart_test.h"
 #elif BOARD_IO_TEST_MODE == 25
 #include "Tests/line_sensor_uart_test.h"
+#elif BOARD_IO_TEST_MODE == 26
+#include "Tests/line_follower_route_test.h"
 #else
 #include "app_main.h"
 #endif
@@ -26,6 +28,8 @@ int main(void)
     WheelSpeedControlUartTest_init();
 #elif BOARD_IO_TEST_MODE == 25
     LineSensorUartTest_init();
+#elif BOARD_IO_TEST_MODE == 26
+    LineFollowerRouteTest_init();
 #else
     AppMain_init();
 #endif
@@ -41,6 +45,8 @@ int main(void)
         WheelSpeedControlUartTest_run();
 #elif BOARD_IO_TEST_MODE == 25
         LineSensorUartTest_run();
+#elif BOARD_IO_TEST_MODE == 26
+        LineFollowerRouteTest_run();
 #else
         AppMain_run();
 #endif
