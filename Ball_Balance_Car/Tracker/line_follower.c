@@ -51,8 +51,6 @@ void LineFollower_Init(void)
     /* 初始化巡线PID */
     PID_Init(&g_line_pid, LINE_KP, LINE_KI, LINE_KD,
              LINE_INT_LIMIT, LINE_OUTPUT_LIMIT);
-    PID_SetTargetRange(&g_line_pid,
-                       -LINE_OUTPUT_LIMIT, LINE_OUTPUT_LIMIT);
 
     /* 初始化里程计 */
     Odometer_Reset();
@@ -102,7 +100,7 @@ void LineFollower_Control(int16_t line_pos, uint8_t raw, float distance_mm)
     }
 
     /* ---- 3. 巡线PID: 线位置误差(目标0) → 差分速度 ---- */
-    differential = PID_Compute(&g_line_pid, 0.0f, (float)line_pos);
+    differential = PID_Compute(&g_line_pid, 0.0f, (float)line_pos, 0.02f);
 
     /* ---- 4. 计算左右轮目标速度 (差分驱动) ---- */
     target_left  = g_base_speed + (int16_t)differential;

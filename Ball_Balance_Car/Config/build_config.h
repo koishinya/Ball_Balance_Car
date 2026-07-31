@@ -1,9 +1,12 @@
 #ifndef BUILD_CONFIG_H
 #define BUILD_CONFIG_H
 
-/* Test modes: 21 for motor S2, 22 for encoder count UART, 23 for wheel feedback UART. */
+/*
+ * Test modes: 21 motor S2, 22 encoder count UART,
+ * 23 wheel feedback UART, 24 wheel speed PID UART.
+ */
 #ifndef BOARD_IO_TEST_MODE
-#define BOARD_IO_TEST_MODE (23)
+#define BOARD_IO_TEST_MODE (25)
 #endif
 
 /* 仅供 BOARD_IO_TEST_MODE == 21 的悬空轮方向测试使用。 */

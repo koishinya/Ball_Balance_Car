@@ -30,15 +30,27 @@ static void Motor_SetWheelCommand(int16_t command,
                                   uint32_t in2_channel)
 {
     int16_t calibrated_command = (int16_t)(command * polarity);
+    uint16_t magnitude;
+
+    if (calibrated_command >= 0) {
+        magnitude = (uint16_t)calibrated_command;
+    } else {
+        magnitude = (uint16_t)(-calibrated_command);
+    }
+    if (magnitude >= MOTOR_PWM_PERIOD) {
+        magnitude = (uint16_t)(MOTOR_PWM_PERIOD - 1U);
+    }
 
     if (calibrated_command > 0) {
-        Motor_SetCompare(in1_channel,
-                         (uint16_t)(MOTOR_PWM_PERIOD - calibrated_command));
+        /*
+         * PWM 为向下计数：另一输入保持高电平时，比较值越大，
+         * 两个输入之间的有效占空比越大，因此直接使用命令幅值。
+         */
+        Motor_SetCompare(in1_channel, magnitude);
         Motor_SetCompare(in2_channel, MOTOR_PWM_PERIOD);
     } else if (calibrated_command < 0) {
         Motor_SetCompare(in1_channel, MOTOR_PWM_PERIOD);
-        Motor_SetCompare(in2_channel,
-                         (uint16_t)(MOTOR_PWM_PERIOD + calibrated_command));
+        Motor_SetCompare(in2_channel, magnitude);
     } else {
         Motor_SetCompare(in1_channel, MOTOR_PWM_PERIOD);
         Motor_SetCompare(in2_channel, MOTOR_PWM_PERIOD);

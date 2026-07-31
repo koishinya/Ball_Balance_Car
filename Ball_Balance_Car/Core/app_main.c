@@ -90,12 +90,14 @@ void PID_SpeedControl(void)
     g_last_enc_left  = abs_left;
     g_last_enc_right = abs_right;
 
-    int16_t pwm_left  = PID_Compute(&g_pid_left,
-                                    (float)g_target_speed_left,
-                                    (float)speed_left);
-    int16_t pwm_right = PID_Compute(&g_pid_right,
-                                    (float)g_target_speed_right,
-                                    (float)speed_right);
+    int16_t pwm_left  = (int16_t)PID_Compute(&g_pid_left,
+                                            (float)g_target_speed_left,
+                                            (float)speed_left,
+                                            0.02f);
+    int16_t pwm_right = (int16_t)PID_Compute(&g_pid_right,
+                                            (float)g_target_speed_right,
+                                            (float)speed_right,
+                                            0.02f);
 
     Motor_SetSpeed(pwm_left, pwm_right);
 }

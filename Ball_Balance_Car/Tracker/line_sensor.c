@@ -130,6 +130,16 @@ bool LineSensor_IsCommunicationHealthy(void)
     return s_communication_healthy;
 }
 
+uint8_t LineSensor_GetMask(void)
+{
+    return s_line_mask;
+}
+
+uint32_t LineSensor_GetFrameCount(void)
+{
+    return LineSensor_ReadFrameSequence();
+}
+
 static void LineSensor_ParseByte(uint8_t byte)
 {
     switch (s_parse_state) {

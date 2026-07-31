@@ -6,6 +6,10 @@
 #include "Tests/encoder_uart_test.h"
 #elif BOARD_IO_TEST_MODE == 23
 #include "Tests/wheel_feedback_uart_test.h"
+#elif BOARD_IO_TEST_MODE == 24
+#include "Tests/wheel_speed_control_uart_test.h"
+#elif BOARD_IO_TEST_MODE == 25
+#include "Tests/line_sensor_uart_test.h"
 #else
 #include "app_main.h"
 #endif
@@ -18,6 +22,10 @@ int main(void)
     EncoderUartTest_init();
 #elif BOARD_IO_TEST_MODE == 23
     WheelFeedbackUartTest_init();
+#elif BOARD_IO_TEST_MODE == 24
+    WheelSpeedControlUartTest_init();
+#elif BOARD_IO_TEST_MODE == 25
+    LineSensorUartTest_init();
 #else
     AppMain_init();
 #endif
@@ -29,6 +37,10 @@ int main(void)
         EncoderUartTest_run();
 #elif BOARD_IO_TEST_MODE == 23
         WheelFeedbackUartTest_run();
+#elif BOARD_IO_TEST_MODE == 24
+        WheelSpeedControlUartTest_run();
+#elif BOARD_IO_TEST_MODE == 25
+        LineSensorUartTest_run();
 #else
         AppMain_run();
 #endif

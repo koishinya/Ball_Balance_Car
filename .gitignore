@@ -21,4 +21,7 @@ CLAUDE.md
 .mcp.json
 .codex/config.toml
 
+# Local tuning captures and serial-console logs
+tmp/
+
 
