@@ -1,94 +1,111 @@
 /**
  * ============================================================
- *  Stepper_Balance 主程序 - 第1步: 外设配置自检
+ *  Stepper_Balance 主程序 - 第5步: 命令模块
  *
  *  硬件: MSPM0G3507 + D36A双路步进驱动 + MS42CG编码步进电机
- *  时钟: MCLK=80MHz (SYSOSC→PLL), ULPCLK=40MHz, 定时器BUSCLK=80MHz
+ *  时钟: MCLK=80MHz, ULPCLK=40MHz, 定时器BUSCLK=80MHz
  *
- *  SysConfig外设分配 (empty.syscfg):
- *    PWM_STEP    TIMA1 CCP0 PA28   步进脉冲 (32细分=6400脉冲/圈)
- *    CAPTURE_ENC TIMG6 CCP0 PB2    编码器PWM绝对角 (占空比→0~360°)
- *    TIMER_CTRL  TIMG7             1ms控制节拍 (角度PID周期)
- *    GPIO_ENC_AB PORTA PA13/PA31   编码器A/B正交 (双边沿中断, 4x解码)
- *    GPIO_ENC_Z  PORTB PB15        编码器Z零点脉冲
- *    GPIO_STEP_CTRL PORTB PB9/PB16 DIR方向 / EN使能(高=锁轴)
- *    UART_0      UART0 PA10/PA11   调试串口 115200-8N1 (backchannel)
+ *  模块划分:
+ *    BSP/bsp_stepper     开环步进脉冲驱动 (TIMA1 PWM)
+ *    BSP/bsp_encoder     MS42CG编码器 (AB 4096/rev + PWM绝对角 + Z)
+ *    APP/app_closed_loop 闭环角度伺服 (2ms, PID+梯形限速)
+ *    APP/app_cmd         串口命令模块
+ *    Comm/uart_comm      串口输出 (UART0 115200)
+ *    Modules/pid         位置式PID
  *
- *  第1步仅验证外设初始化与串口输出, 电机动作逻辑从第2步开始。
+ *  SysConfig外设 (empty.syscfg):
+ *    PWM_STEP TIMA1/PA28  CAPTURE_ENC TIMG6/PB2  TIMER_CTRL TIMG7
+ *    GPIO_ENC_AB PA13/PA31  GPIO_ENC_Z PB15  GPIO_STEP_CTRL PB9/PB16
+ *    UART_0 PA10/PA11
  * ============================================================
  */
 
 #include "ti_msp_dl_config.h"
 #include <stdint.h>
+#include <stdbool.h>
+#include "Comm/uart_comm.h"
+#include "BSP/bsp_stepper.h"
+#include "BSP/bsp_encoder.h"
+#include "APP/app_closed_loop.h"
+#include "APP/app_cmd.h"
 
 /* ============================================================
- *  串口输出 (UART0, PA10 TX, 115200)
+ *  系统节拍 (TIMG7 1ms 中断)
  * ============================================================ */
-static void UART_SendByte(uint8_t c)
-{
-    DL_UART_Main_transmitData(UART_0_INST, c);
-    while (DL_UART_Main_isBusy(UART_0_INST)) { }
-}
+static volatile uint32_t g_tick_ms    = 0;
+static volatile uint8_t  g_tick_2ms   = 0;
+static volatile uint8_t  g_tick_500ms = 0;
 
-static void UART_SendStr(const char *s)
+void TIMG7_IRQHandler(void)
 {
-    while (*s)
+    if (DL_TimerG_getPendingInterrupt(TIMER_CTRL_INST) == DL_TIMERG_IIDX_ZERO)
     {
-        UART_SendByte((uint8_t)*s++);
+        g_tick_ms++;
+
+        if ((g_tick_ms & 1) == 0)       /* 每2ms → 闭环控制 */
+        {
+            g_tick_2ms = 1;
+        }
+        if ((g_tick_ms % 500) == 0)     /* 每500ms → 编码器打印 */
+        {
+            g_tick_500ms = 1;
+        }
     }
 }
-
-/* ============================================================
- *  中断占位 (第2~4步实现真实逻辑)
- *
- *  TIMA1_IRQHandler : 步进脉冲ZERO中断 (脉冲计数/变频)
- *  TIMG6_IRQHandler : 编码器绝对角捕获 (CC1_DN+ZERO)
- *  TIMG7_IRQHandler : 1ms控制节拍
- *  GROUP1_IRQHandler: 编码器A/B/Z GPIO中断
- * ============================================================ */
-void TIMA1_IRQHandler(void) { }
-void TIMG6_IRQHandler(void) { }
-void TIMG7_IRQHandler(void) { }
-void GROUP1_IRQHandler(void) { }
 
 /* ============================================================
  *  主函数
  * ============================================================ */
 int main(void)
 {
-    /* 1. SysConfig硬件初始化 (GPIO, SYSCTL, PWM, 捕获, 定时器, UART) */
+    /* 1. SysConfig硬件初始化 */
     SYSCFG_DL_init();
 
-    /* 2. 使能中断 */
+    /* 2. 使能中断 (编码器捕获ISR需运行以完成同步) */
+    NVIC_EnableIRQ(PWM_STEP_INST_INT_IRQN);      /* TIMA1 步进脉冲 */
     NVIC_EnableIRQ(CAPTURE_ENC_INST_INT_IRQN);   /* TIMG6 捕获 */
     NVIC_EnableIRQ(TIMER_CTRL_INST_INT_IRQN);    /* TIMG7 1ms节拍 */
     NVIC_EnableIRQ(GPIO_ENC_AB_INT_IRQN);        /* GPIOA 编码器A/B */
     NVIC_EnableIRQ(GPIO_ENC_Z_INT_IRQN);         /* GPIOB 编码器Z */
     __enable_irq();
 
-    /* 3. 启动捕获与控制节拍定时器
-     *    (PWM_STEP 第1步不启动, 防止电机误动作; 第2步开环验证时再启动) */
-    DL_TimerG_startCounter(CAPTURE_ENC_INST);
+    /* 3. 模块初始化 */
+    Stepper_Init();
+    Encoder_Init();          /* 内部启动捕获定时器, 读取PWM绝对角基准 */
+    CL_Init();               /* 闭环PID初始化 */
+    CMD_Init();              /* 命令模块 */
+
+    /* 4. 启动1ms控制节拍 */
     DL_TimerG_startCounter(TIMER_CTRL_INST);
 
-    /* 4. 串口就绪信息 */
+    /* 5. 启动信息 */
     UART_SendStr("\r\n================================\r\n");
-    UART_SendStr("  Stepper Balance - Step 1\r\n");
-    UART_SendStr("  MCU: MSPM0G3507\r\n");
-    UART_SendStr("  Clk: MCLK 80MHz / ULPCLK 40MHz\r\n");
-    UART_SendStr("  PWM_STEP  : TIMA1 PA28\r\n");
-    UART_SendStr("  CAPTURE   : TIMG6 PB2\r\n");
-    UART_SendStr("  TIMER_CTRL: TIMG7 1ms\r\n");
-    UART_SendStr("  ENC AB    : PA13 PA31\r\n");
-    UART_SendStr("  ENC Z     : PB15\r\n");
-    UART_SendStr("  DIR / EN  : PB9 PB16\r\n");
-    UART_SendStr("  UART0     : PA10/PA11 115200\r\n");
-    UART_SendStr("  Status    : Peripherals OK\r\n");
+    UART_SendStr("  Stepper Balance - Step 5\r\n");
+    UART_SendStr("  Closed-loop + S2 calibration\r\n");
+    UART_Printf("  Microstep: %d (%d ppr)\r\n",
+                D36A_MICROSTEP, D36A_STEPS_PER_REV);
     UART_SendStr("================================\r\n");
+    UART_SendStr("  A <deg> servo | Z zero | M <n> <rate> | X | D | E | S | H\r\n");
 
-    /* 5. 主循环 (中断驱动, 空闲休眠) */
+    /* 6. 主循环 */
     while (1)
     {
-        __WFE();
+        CMD_Poll();          /* 串口命令 */
+
+        if (g_tick_2ms)
+        {
+            g_tick_2ms = 0;
+            CL_Update();     /* 闭环控制 (2ms) */
+        }
+
+        if (g_tick_500ms)
+        {
+            g_tick_500ms = 0;
+            UART_Printf("[ENC] cnt=%d ang_x10=%d pwm_x10=%d z=%d\r\n",
+                        Encoder_GetCount(),
+                        (int)(Encoder_GetAngleDeg() * 10.0f),
+                        (int)(Encoder_GetPwmAbsAngleDeg() * 10.0f),
+                        Encoder_GetZCount());
+        }
     }
 }
