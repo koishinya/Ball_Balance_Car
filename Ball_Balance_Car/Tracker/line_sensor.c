@@ -135,6 +135,18 @@ uint8_t LineSensor_GetMask(void)
     return s_line_mask;
 }
 
+uint8_t LineSensor_GetActiveCount(void)
+{
+    uint8_t mask = s_line_mask;
+    uint8_t count = 0U;
+
+    while (mask != 0U) {
+        count = (uint8_t)(count + (mask & 1U));
+        mask >>= 1U;
+    }
+    return count;
+}
+
 uint32_t LineSensor_GetFrameCount(void)
 {
     return LineSensor_ReadFrameSequence();

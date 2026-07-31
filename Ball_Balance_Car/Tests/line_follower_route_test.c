@@ -16,6 +16,7 @@
 
 #define LINE_ROUTE_TEST_TARGET_MM             (1000000.0f)
 #define LINE_ROUTE_TEST_CRUISE_MM_S           (300.0f)
+#define LINE_ROUTE_TEST_CURVE_MM_S            (220.0f)
 #define LINE_ROUTE_TEST_APPROACH_MM_S         (100.0f)
 #define LINE_ROUTE_TEST_DECEL_MM              (300.0f)
 #define LINE_ROUTE_TEST_BRAKE_LEAD_MM         (10.0f)
@@ -25,6 +26,7 @@
 static const line_route_t s_test_route = {
     .target_distance_mm = LINE_ROUTE_TEST_TARGET_MM,
     .cruise_speed_mm_s = LINE_ROUTE_TEST_CRUISE_MM_S,
+    .curve_speed_mm_s = LINE_ROUTE_TEST_CURVE_MM_S,
     .approach_speed_mm_s = LINE_ROUTE_TEST_APPROACH_MM_S,
     .decel_distance_mm = LINE_ROUTE_TEST_DECEL_MM,
     .brake_lead_mm = LINE_ROUTE_TEST_BRAKE_LEAD_MM,
@@ -32,6 +34,7 @@ static const line_route_t s_test_route = {
     .overrun_distance_mm = LINE_ROUTE_TEST_OVERRUN_MM,
     .line_loss_grace_ms = LINE_ROUTE_TEST_LINE_LOSS_GRACE_MS,
     .route_timeout_ms = 0U,
+    .marker_confirm_samples = 0U,
     .finish_mode = LINE_FINISH_BY_DISTANCE,
 };
 
@@ -121,19 +124,21 @@ static void LineFollowerRouteTest_PrintStatus(void)
     WheelSpeedControl_GetStatus(&speed);
 
     UART_Printf_Debug(
-        "ST=%u link=%u mask=%02X dev=%d D=%.1f "
-        "TL=%.1f AL=%.1f TR=%.1f AR=%.1f loss=%lu drop=%lu\r\n",
+        "ST=%u L=%u M=%02X D=%d F=%.2f C=%.2f B=%.0f S=%.0f "
+        "TL=%.0f AL=%.0f TR=%.0f AR=%.0f loss=%lu\r\n",
         (unsigned int)follower.state,
         LineSensor_IsCommunicationHealthy() ? 1U : 0U,
         (unsigned int)mask,
         follower.deviation,
-        follower.distance_mm,
+        follower.filtered_deviation,
+        follower.curve_level,
+        follower.base_speed_mm_s,
+        follower.steering_mm_s,
         speed.left.target_mm_s,
         speed.left.actual_mm_s,
         speed.right.target_mm_s,
         speed.right.actual_mm_s,
-        (unsigned long)follower.line_loss_ms,
-        (unsigned long)UART_GetDroppedBytes_Debug());
+        (unsigned long)follower.line_loss_ms);
 }
 
 void LineFollowerRouteTest_init(void)

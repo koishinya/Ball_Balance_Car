@@ -1,24 +1,34 @@
 #include "line_follower.h"
 
-#include "../Motor/pid.h"
-
 #define LINE_FOLLOWER_PERIOD_S              (0.020f)
-#define LINE_FOLLOWER_KP                    (20.0f)
-#define LINE_FOLLOWER_KI                    (0.0f)
-#define LINE_FOLLOWER_KD                    (0.2f)
-#define LINE_FOLLOWER_STEERING_LIMIT_MM_S   (150.0f)
-#define LINE_FOLLOWER_TARGET_LIMIT_MM_S     (450.0f)
-#define LINE_FOLLOWER_LOST_SPEED_MM_S       (100.0f)
-#define LINE_FOLLOWER_MARKER_CONFIRM_COUNT  (3U)
 
-static pid_ctrl_t s_line_pid;
+static const line_follower_tuning_t s_default_tuning = {
+    .deviation_filter_alpha = 0.30f,
+    .center_deadband = 0.50f,
+    .steer_kp_linear = 10.0f,
+    .steer_kp_quadratic = 2.5f,
+    .steer_kd = 0.0f,
+    .steering_limit_mm_s = 150.0f,
+    .steering_step_mm_s = 25.0f,
+    .curve_filter_alpha = 0.15f,
+    .curve_full_deviation = 3.0f,
+    .target_limit_mm_s = 450.0f,
+    .lost_speed_mm_s = 100.0f,
+};
+
 static line_route_t s_route;
+static line_follower_tuning_t s_tuning;
 static line_follower_status_t s_status;
 static uint32_t s_start_ms;
 static uint32_t s_last_valid_line_ms;
 static uint8_t s_marker_confirm_count;
 static bool s_has_valid_line;
 static bool s_marker_departed;
+static float s_filtered_deviation;
+static float s_curve_level;
+static float s_steering_command;
+static float s_previous_error;
+static bool s_has_previous_error;
 
 static float LineFollower_Clamp(float value, float minimum, float maximum)
 {
@@ -36,6 +46,31 @@ static float LineFollower_Min(float left, float right)
     return (left < right) ? left : right;
 }
 
+static bool LineFollower_TuningIsValid(
+    const line_follower_tuning_t *tuning)
+{
+    if (tuning == 0) {
+        return false;
+    }
+
+    return (tuning->deviation_filter_alpha > 0.0f) &&
+           (tuning->deviation_filter_alpha <= 1.0f) &&
+           (tuning->center_deadband >= 0.0f) &&
+           (tuning->center_deadband <= 7.0f) &&
+           (tuning->steer_kp_linear >= 0.0f) &&
+           (tuning->steer_kp_quadratic >= 0.0f) &&
+           (tuning->steer_kd >= 0.0f) &&
+           (tuning->steering_limit_mm_s > 0.0f) &&
+           (tuning->steering_step_mm_s > 0.0f) &&
+           (tuning->curve_filter_alpha > 0.0f) &&
+           (tuning->curve_filter_alpha <= 1.0f) &&
+           (tuning->curve_full_deviation > 0.0f) &&
+           (tuning->curve_full_deviation <= 7.0f) &&
+           (tuning->target_limit_mm_s > 0.0f) &&
+           (tuning->lost_speed_mm_s >= 0.0f) &&
+           (tuning->lost_speed_mm_s <= tuning->target_limit_mm_s);
+}
+
 static bool LineFollower_RouteIsValid(const line_route_t *route)
 {
     if (route == 0) {
@@ -43,9 +78,11 @@ static bool LineFollower_RouteIsValid(const line_route_t *route)
     }
     if ((route->target_distance_mm <= 0.0f) ||
         (route->cruise_speed_mm_s <= 0.0f) ||
+        (route->curve_speed_mm_s <= 0.0f) ||
+        (route->curve_speed_mm_s > route->cruise_speed_mm_s) ||
         (route->approach_speed_mm_s <= 0.0f) ||
-        (route->approach_speed_mm_s > route->cruise_speed_mm_s) ||
-        (route->cruise_speed_mm_s > LINE_FOLLOWER_TARGET_LIMIT_MM_S) ||
+        (route->approach_speed_mm_s > route->curve_speed_mm_s) ||
+        (route->cruise_speed_mm_s > s_tuning.target_limit_mm_s) ||
         (route->decel_distance_mm <= route->brake_lead_mm) ||
         (route->brake_lead_mm < 0.0f) ||
         (route->overrun_distance_mm < 0.0f) ||
@@ -58,7 +95,8 @@ static bool LineFollower_RouteIsValid(const line_route_t *route)
     }
     if ((route->finish_mode == LINE_FINISH_BY_MARKER) &&
         ((route->marker_arm_distance_mm < 0.0f) ||
-         (route->marker_arm_distance_mm > route->target_distance_mm))) {
+         (route->marker_arm_distance_mm > route->target_distance_mm) ||
+         (route->marker_confirm_samples == 0U))) {
         return false;
     }
     return true;
@@ -80,6 +118,66 @@ static float LineFollower_CalculateBaseSpeed(float remaining_mm)
     ramp = (remaining_mm - s_route.brake_lead_mm) / span;
     return s_route.approach_speed_mm_s +
            (s_route.cruise_speed_mm_s - s_route.approach_speed_mm_s) * ramp;
+}
+
+static float LineFollower_Abs(float value)
+{
+    return (value >= 0.0f) ? value : -value;
+}
+
+static float LineFollower_ApplyCurveSpeed(float distance_speed_mm_s)
+{
+    float curve_ratio = LineFollower_Clamp(
+        s_curve_level / s_tuning.curve_full_deviation, 0.0f, 1.0f);
+    float curve_speed = s_route.cruise_speed_mm_s -
+        (s_route.cruise_speed_mm_s - s_route.curve_speed_mm_s) * curve_ratio;
+
+    return LineFollower_Min(distance_speed_mm_s, curve_speed);
+}
+
+static float LineFollower_UpdateSteering(int16_t deviation)
+{
+    float effective_deviation;
+    float error;
+    float derivative = 0.0f;
+    float steering_target;
+    float steering_delta;
+
+    s_filtered_deviation += s_tuning.deviation_filter_alpha *
+        ((float)deviation - s_filtered_deviation);
+
+    effective_deviation = s_filtered_deviation;
+    if (LineFollower_Abs(effective_deviation) < s_tuning.center_deadband) {
+        effective_deviation = 0.0f;
+    }
+
+    s_curve_level += s_tuning.curve_filter_alpha *
+        (LineFollower_Abs(effective_deviation) - s_curve_level);
+
+    error = -effective_deviation;
+    if (s_has_previous_error) {
+        derivative = (error - s_previous_error) / LINE_FOLLOWER_PERIOD_S;
+    }
+
+    steering_target = s_tuning.steer_kp_linear * error +
+        s_tuning.steer_kp_quadratic * error * LineFollower_Abs(error) +
+        s_tuning.steer_kd * derivative;
+    steering_target = LineFollower_Clamp(
+        steering_target,
+        -s_tuning.steering_limit_mm_s,
+        s_tuning.steering_limit_mm_s);
+
+    steering_delta = LineFollower_Clamp(
+        steering_target - s_steering_command,
+        -s_tuning.steering_step_mm_s,
+        s_tuning.steering_step_mm_s);
+    s_steering_command += steering_delta;
+
+    s_previous_error = error;
+    s_has_previous_error = true;
+    s_status.filtered_deviation = effective_deviation;
+    s_status.curve_level = s_curve_level;
+    return s_steering_command;
 }
 
 static void LineFollower_ClearCommand(line_follower_command_t *command)
@@ -113,21 +211,38 @@ static bool LineFollower_UpdateMarker(const line_follower_input_t *input)
         return false;
     }
 
-    if (s_marker_confirm_count < LINE_FOLLOWER_MARKER_CONFIRM_COUNT) {
+    if (s_marker_confirm_count < s_route.marker_confirm_samples) {
         s_marker_confirm_count++;
     }
-    return (s_marker_confirm_count >= LINE_FOLLOWER_MARKER_CONFIRM_COUNT);
+    return (s_marker_confirm_count >= s_route.marker_confirm_samples);
 }
 
 void LineFollower_Init(void)
 {
-    PID_Init(&s_line_pid,
-             LINE_FOLLOWER_KP,
-             LINE_FOLLOWER_KI,
-             LINE_FOLLOWER_KD,
-             0.0f,
-             LINE_FOLLOWER_STEERING_LIMIT_MM_S);
+    s_tuning = s_default_tuning;
     LineFollower_Reset();
+}
+
+bool LineFollower_SetTuning(const line_follower_tuning_t *tuning)
+{
+    if (!LineFollower_TuningIsValid(tuning)) {
+        return false;
+    }
+
+    s_tuning = *tuning;
+    s_steering_command = LineFollower_Clamp(
+        s_steering_command,
+        -s_tuning.steering_limit_mm_s,
+        s_tuning.steering_limit_mm_s);
+    s_status.steering_mm_s = s_steering_command;
+    return true;
+}
+
+void LineFollower_GetTuning(line_follower_tuning_t *tuning)
+{
+    if (tuning != 0) {
+        *tuning = s_tuning;
+    }
 }
 
 bool LineFollower_Start(const line_route_t *route, uint32_t now_ms)
@@ -137,10 +252,11 @@ bool LineFollower_Start(const line_route_t *route, uint32_t now_ms)
     }
 
     s_route = *route;
-    PID_Reset(&s_line_pid);
 
     s_status.state = LINE_FOLLOWER_RUNNING;
     s_status.deviation = 0;
+    s_status.filtered_deviation = 0.0f;
+    s_status.curve_level = 0.0f;
     s_status.base_speed_mm_s = 0.0f;
     s_status.steering_mm_s = 0.0f;
     s_status.left_target_mm_s = 0.0f;
@@ -156,6 +272,11 @@ bool LineFollower_Start(const line_route_t *route, uint32_t now_ms)
     s_marker_confirm_count = 0U;
     s_has_valid_line = false;
     s_marker_departed = false;
+    s_filtered_deviation = 0.0f;
+    s_curve_level = 0.0f;
+    s_steering_command = 0.0f;
+    s_previous_error = 0.0f;
+    s_has_previous_error = false;
     return true;
 }
 
@@ -208,13 +329,8 @@ line_follower_state_t LineFollower_Update20ms(
         }
     }
 
-    base_speed = LineFollower_CalculateBaseSpeed(s_status.remaining_mm);
-
     if (input->line_valid) {
-        steering = PID_Compute(&s_line_pid,
-                               0.0f,
-                               (float)input->deviation,
-                               LINE_FOLLOWER_PERIOD_S);
+        steering = LineFollower_UpdateSteering(input->deviation);
         s_status.steering_mm_s = steering;
         s_status.line_loss_ms = 0U;
         s_last_valid_line_ms = input->now_ms;
@@ -231,21 +347,27 @@ line_follower_state_t LineFollower_Update20ms(
             return s_status.state;
         }
 
-        base_speed = LineFollower_Min(base_speed,
-                                      LINE_FOLLOWER_LOST_SPEED_MM_S);
         steering = s_status.steering_mm_s;
     }
 
-    steering_limit = LineFollower_Min(LINE_FOLLOWER_STEERING_LIMIT_MM_S,
+    base_speed = LineFollower_CalculateBaseSpeed(s_status.remaining_mm);
+    base_speed = LineFollower_ApplyCurveSpeed(base_speed);
+
+    if (!input->line_valid) {
+        base_speed = LineFollower_Min(base_speed,
+                                      s_tuning.lost_speed_mm_s);
+    }
+
+    steering_limit = LineFollower_Min(s_tuning.steering_limit_mm_s,
                                       base_speed);
     steering = LineFollower_Clamp(steering,
                                   -steering_limit,
                                   steering_limit);
 
     command->left_target_mm_s = LineFollower_Clamp(
-        base_speed - steering, 0.0f, LINE_FOLLOWER_TARGET_LIMIT_MM_S);
+        base_speed - steering, 0.0f, s_tuning.target_limit_mm_s);
     command->right_target_mm_s = LineFollower_Clamp(
-        base_speed + steering, 0.0f, LINE_FOLLOWER_TARGET_LIMIT_MM_S);
+        base_speed + steering, 0.0f, s_tuning.target_limit_mm_s);
 
     s_status.base_speed_mm_s = base_speed;
     s_status.steering_mm_s = steering;
@@ -256,10 +378,10 @@ line_follower_state_t LineFollower_Update20ms(
 
 void LineFollower_Reset(void)
 {
-    PID_Reset(&s_line_pid);
-
     s_status.state = LINE_FOLLOWER_IDLE;
     s_status.deviation = 0;
+    s_status.filtered_deviation = 0.0f;
+    s_status.curve_level = 0.0f;
     s_status.base_speed_mm_s = 0.0f;
     s_status.steering_mm_s = 0.0f;
     s_status.left_target_mm_s = 0.0f;
@@ -275,6 +397,11 @@ void LineFollower_Reset(void)
     s_marker_confirm_count = 0U;
     s_has_valid_line = false;
     s_marker_departed = false;
+    s_filtered_deviation = 0.0f;
+    s_curve_level = 0.0f;
+    s_steering_command = 0.0f;
+    s_previous_error = 0.0f;
+    s_has_previous_error = false;
 }
 
 void LineFollower_GetStatus(line_follower_status_t *status)

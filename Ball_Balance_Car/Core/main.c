@@ -12,6 +12,8 @@
 #include "Tests/line_sensor_uart_test.h"
 #elif BOARD_IO_TEST_MODE == 26
 #include "Tests/line_follower_route_test.h"
+#elif BOARD_IO_TEST_MODE == 27
+#include "Tests/line_follower_lap_test.h"
 #else
 #include "app_main.h"
 #endif
@@ -30,6 +32,8 @@ int main(void)
     LineSensorUartTest_init();
 #elif BOARD_IO_TEST_MODE == 26
     LineFollowerRouteTest_init();
+#elif BOARD_IO_TEST_MODE == 27
+    LineFollowerLapTest_init();
 #else
     AppMain_init();
 #endif
@@ -47,6 +51,8 @@ int main(void)
         LineSensorUartTest_run();
 #elif BOARD_IO_TEST_MODE == 26
         LineFollowerRouteTest_run();
+#elif BOARD_IO_TEST_MODE == 27
+        LineFollowerLapTest_run();
 #else
         AppMain_run();
 #endif

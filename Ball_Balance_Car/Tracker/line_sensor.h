@@ -38,6 +38,9 @@ bool LineSensor_IsCommunicationHealthy(void);
 /** Return the latest validated sensor mask; bit 0 is X1 and bit 7 is X8. */
 uint8_t LineSensor_GetMask(void);
 
+/** Return the number of sensors currently detecting black, in the range 0..8. */
+uint8_t LineSensor_GetActiveCount(void);
+
 /** Return the number of complete, validated frames received since initialization. */
 uint32_t LineSensor_GetFrameCount(void);
 

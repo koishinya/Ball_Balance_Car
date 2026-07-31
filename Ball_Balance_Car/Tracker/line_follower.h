@@ -20,6 +20,7 @@ typedef enum {
 typedef struct {
     float target_distance_mm;
     float cruise_speed_mm_s;
+    float curve_speed_mm_s;
     float approach_speed_mm_s;
     float decel_distance_mm;
     float brake_lead_mm;
@@ -27,8 +28,23 @@ typedef struct {
     float overrun_distance_mm;
     uint32_t line_loss_grace_ms;
     uint32_t route_timeout_ms; /* 0 disables the route timeout. */
+    uint8_t marker_confirm_samples;
     line_finish_mode_t finish_mode;
 } line_route_t;
+
+typedef struct {
+    float deviation_filter_alpha;
+    float center_deadband;
+    float steer_kp_linear;
+    float steer_kp_quadratic;
+    float steer_kd;
+    float steering_limit_mm_s;
+    float steering_step_mm_s;
+    float curve_filter_alpha;
+    float curve_full_deviation;
+    float target_limit_mm_s;
+    float lost_speed_mm_s;
+} line_follower_tuning_t;
 
 typedef struct {
     int16_t deviation;
@@ -46,6 +62,8 @@ typedef struct {
 typedef struct {
     line_follower_state_t state;
     int16_t deviation;
+    float filtered_deviation;
+    float curve_level;
     float base_speed_mm_s;
     float steering_mm_s;
     float left_target_mm_s;
@@ -58,6 +76,11 @@ typedef struct {
 } line_follower_status_t;
 
 void LineFollower_Init(void);
+
+/* Validate and apply tuning. Safe to call from the cooperative main loop. */
+bool LineFollower_SetTuning(const line_follower_tuning_t *tuning);
+
+void LineFollower_GetTuning(line_follower_tuning_t *tuning);
 
 bool LineFollower_Start(const line_route_t *route, uint32_t now_ms);
 
