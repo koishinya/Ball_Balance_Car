@@ -57,6 +57,12 @@ void BallCtrl_SetTarget(float x_mm)
     g_ball.enabled  = true;
 }
 
+void BallCtrl_Disable(void)
+{
+    g_ball.enabled    = false;
+    g_ball.theta_cmd  = 0.0f;
+}
+
 /* ============================================================
  *  喂入实测球位置 (来帧即算)
  * ============================================================ */
@@ -74,6 +80,13 @@ void BallCtrl_SetBallPos(float x_mm)
         g_ball.x      = x_mm;
         g_ball.vel    = 0.0f;
         return;
+    }
+
+    /* 异常跳变过滤: 新值离上次接受值太远 → 视为丢失(data1=0)/噪声尖峰, 丢弃本帧 */
+    float delta = x_mm - g_ball.x;
+    if ((delta >  BALL_MAX_JUMP_MM) || (delta < -BALL_MAX_JUMP_MM))
+    {
+        return;   /* 保持上次有效位置/速度/命令 */
     }
 
     if (dt_ms == 0) dt_ms = 1;

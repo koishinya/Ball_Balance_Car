@@ -30,6 +30,7 @@
 #define BALL_KD          0.02f    /* °·s/mm 球速阻尼 */
 #define BALL_THETA_MAX   15.0f    /* 摆杆角限幅 (度) */
 #define BALL_VEL_FILTER  0.4f     /* 速度低通系数 (新值权重, 抑制帧率抖动) */
+#define BALL_MAX_JUMP_MM 50.0f    /* 相邻帧最大球位移 (过滤丢失/噪声尖峰) */
 
 /* ============================================================
  *  函数声明
@@ -45,6 +46,12 @@ void BallCtrl_Init(void);
  * @param x_mm 目标位置 (mm, 摆杆中心=0)
  */
 void BallCtrl_SetTarget(float x_mm);
+
+/**
+ * @brief 关闭外环 (停止摆球控制)
+ * @note  用于 M/D 命令, 防止外环继续喂内环命令
+ */
+void BallCtrl_Disable(void);
 
 /**
  * @brief 喂入实测球位置 (K230 UART / B命令)

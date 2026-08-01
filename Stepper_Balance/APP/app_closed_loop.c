@@ -22,9 +22,10 @@
  *  内部状态
  * ============================================================ */
 static pid_ctrl_t g_cl_pid;
-static float g_target_angle = 0.0f;   /* 目标角 (度) */
-static float g_rate         = 0.0f;   /* 当前命令步频 (pps) */
-static bool  g_enabled      = false;
+/* volatile: g_target_angle/g_enabled 由K230中断(外环)写入, 主循环读取 */
+static volatile float g_target_angle = 0.0f;   /* 目标角 (度) */
+static float g_rate         = 0.0f;   /* 当前命令步频 (pps), 仅主循环用 */
+static volatile bool  g_enabled      = false;
 
 /* ============================================================
  *  初始化
@@ -48,6 +49,16 @@ void CL_SetTargetAngle(float deg)
 
     g_target_angle = deg;
     g_enabled      = true;
+}
+
+/* ============================================================
+ *  关闭内环 (M/D命令用)
+ * ============================================================ */
+void CL_Disable(void)
+{
+    g_enabled = false;
+    g_rate    = 0.0f;
+    Stepper_Stop();
 }
 
 /* ============================================================

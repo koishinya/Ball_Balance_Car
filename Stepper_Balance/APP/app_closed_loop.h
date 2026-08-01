@@ -58,6 +58,12 @@ void CL_Update(void);
 void CL_SetTargetAngle(float deg);
 
 /**
+ * @brief 关闭内环闭环 (停脉冲, 停止跟踪)
+ * @note  用于 M/D 命令, 防止闭环自动重新锁轴/覆盖开环
+ */
+void CL_Disable(void);
+
+/**
  * @brief 查询状态
  */
 float CL_GetTargetAngle(void);   /* 目标角 (度) */

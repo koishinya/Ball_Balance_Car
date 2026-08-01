@@ -33,7 +33,7 @@ void UART_SendStr(const char *s)
 
 void UART_Printf(const char *fmt, ...)
 {
-    char buf[96];
+    char buf[160];   /* 足够长, 防止S状态行等被截断丢\r\n */
     va_list ap;
     va_start(ap, fmt);
     vsnprintf(buf, sizeof(buf), fmt, ap);

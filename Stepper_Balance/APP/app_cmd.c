@@ -93,6 +93,9 @@ static void ProcessLine(void)
         int n = 0, rate = 0;
         if (sscanf(g_cmd_buf + 1, "%d %d", &n, &rate) == 2)
         {
+            /* 先关内环/外环, 防止闭环覆盖开环运动 */
+            CL_Disable();
+            BallCtrl_Disable();
             UART_Printf("[STEP] Move %d steps @ %d pps\r\n", n, rate);
             Stepper_MoveSteps((int32_t)n, (uint32_t)rate);
         }
@@ -112,6 +115,9 @@ static void ProcessLine(void)
     }
     else if (g_cmd_buf[0] == 'D' || g_cmd_buf[0] == 'd')
     {
+        /* 先关内环/外环, 防止下一拍闭环重新锁轴 */
+        CL_Disable();
+        BallCtrl_Disable();
         Stepper_Stop();
         Stepper_Enable(false);
         UART_SendStr("[STEP] Motor released (unlocked)\r\n");

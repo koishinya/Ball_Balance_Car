@@ -14,6 +14,7 @@
 
 #include "bsp_encoder.h"
 #include "ti_msp_dl_config.h"
+#include "Modules/cal_flash.h"
 
 /* ============================================================
  *  硬件映射 (来自 SysConfig 生成宏)
@@ -114,13 +115,30 @@ void Encoder_Init(void)
     DL_TimerG_setCoreHaltBehavior(CAPTURE_TIMER, DL_TIMER_CORE_HALT_IMMEDIATE);
     DL_TimerG_startCounter(CAPTURE_TIMER);
 
-    /* 等待捕获同步 (最多~10ms), 读取PWM绝对角作为角度基准 */
+    /* 等待捕获同步 (最多~10ms), 读取PWM绝对角 */
     uint32_t wait = 10;
     while (wait-- && !g_angle_ready)
     {
         delay_cycles(80000);   /* ~1ms @ 80MHz */
     }
-    g_angle_offset = Encoder_GetPwmAbsAngleDeg();
+    float pwm_now = Encoder_GetPwmAbsAngleDeg();
+
+    /* 有持久校准(方案B): 基准 = 当前角 相对 水平角 的偏差
+     * 仅当PWM捕获已同步(g_angle_ready)才套用, 否则按原行为 */
+    uint32_t level_x100;
+    if (g_angle_ready && Cal_Load(&level_x100))
+    {
+        float level = (float)level_x100 / 100.0f;
+        float diff  = pwm_now - level;
+        if (diff >  180.0f) diff -= 360.0f;
+        if (diff < -180.0f) diff += 360.0f;
+        g_angle_offset = diff;
+    }
+    else
+    {
+        /* 无校准 或 捕获未同步: 当前PWM角为基准 */
+        g_angle_offset = pwm_now;
+    }
 }
 
 /* ============================================================
@@ -146,6 +164,11 @@ void Encoder_SetZero(void)
     __disable_irq();
     g_zero_ref     = g_enc_abs;
     g_angle_offset = 0.0f;
+    __enable_irq();
+
+    /* 持久化: 存当前PWM绝对角为水平基准 (方案B, 断电不丢) */
+    __disable_irq();   /* flash擦写期间屏蔽中断 */
+    Cal_Store((uint32_t)(Encoder_GetPwmAbsAngleDeg() * 100.0f));
     __enable_irq();
 }
 

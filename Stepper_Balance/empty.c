@@ -1,22 +1,24 @@
 /**
  * ============================================================
- *  Stepper_Balance 主程序 - 第5步: 命令模块
+ *  Stepper_Balance 主程序 - 第7步: 摆球控制 + K230
  *
  *  硬件: MSPM0G3507 + D36A双路步进驱动 + MS42CG编码步进电机
  *  时钟: MCLK=80MHz, ULPCLK=40MHz, 定时器BUSCLK=80MHz
  *
  *  模块划分:
  *    BSP/bsp_stepper     开环步进脉冲驱动 (TIMA1 PWM)
- *    BSP/bsp_encoder     MS42CG编码器 (AB 4096/rev + PWM绝对角 + Z)
- *    APP/app_closed_loop 闭环角度伺服 (2ms, PID+梯形限速)
+ *    BSP/bsp_encoder     MS42CG编码器 (AB 4096/rev + PWM绝对角)
+ *    APP/app_closed_loop 内环闭环角度伺服 (2ms, PID+梯形限速)
+ *    APP/ball_control    外环摆球位置控制 (来帧即算, PD)
  *    APP/app_cmd         串口命令模块
  *    Comm/uart_comm      串口输出 (UART0 115200)
+ *    Comm/uart_k230      K230串口接收 (UART3, 二进制帧 [0xAA,data1])
  *    Modules/pid         位置式PID
  *
  *  SysConfig外设 (empty.syscfg):
  *    PWM_STEP TIMA1/PA28  CAPTURE_ENC TIMG6/PB2  TIMER_CTRL TIMG7
- *    GPIO_ENC_AB PA13/PA31  GPIO_ENC_Z PB15  GPIO_STEP_CTRL PB9/PB16
- *    UART_0 PA10/PA11
+ *    GPIO_ENC_AB PA13/PA31  GPIO_STEP_CTRL PB9/PB16
+ *    UART_0 PA10/PA11  UART_K230 UART3/PA25
  * ============================================================
  */
 
