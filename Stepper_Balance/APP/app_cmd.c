@@ -12,6 +12,7 @@
 #include "BSP/bsp_stepper.h"
 #include "BSP/bsp_encoder.h"
 #include "APP/app_closed_loop.h"
+#include "APP/ball_control.h"
 #include <stdio.h>
 
 /* ============================================================
@@ -48,6 +49,45 @@ static void ProcessLine(void)
             UART_SendStr("[CL] Usage: A <deg>\r\n");
         }
     }
+    else if (g_cmd_buf[0] == 'T' || g_cmd_buf[0] == 't')
+    {
+        int x = 0;
+        if (sscanf(g_cmd_buf + 1, "%d", &x) == 1)
+        {
+            UART_Printf("[BALL] Target %d mm\r\n", x);
+            BallCtrl_SetTarget((float)x);
+        }
+        else
+        {
+            UART_SendStr("[BALL] Usage: T <mm>\r\n");
+        }
+    }
+    else if (g_cmd_buf[0] == 'B' || g_cmd_buf[0] == 'b')
+    {
+        int x = 0;
+        if (sscanf(g_cmd_buf + 1, "%d", &x) == 1)
+        {
+            UART_Printf("[BALL] Ball pos %d mm (sim)\r\n", x);
+            BallCtrl_SetBallPos((float)x);
+        }
+        else
+        {
+            UART_SendStr("[BALL] Usage: B <mm>\r\n");
+        }
+    }
+    else if (g_cmd_buf[0] == 'P' || g_cmd_buf[0] == 'p')
+    {
+        int ms = 0;
+        if (sscanf(g_cmd_buf + 1, "%d", &ms) == 1 && ms >= 20)
+        {
+            Sys_SetPrintInterval((uint16_t)ms);
+            UART_Printf("[CMD] print interval = %d ms\r\n", ms);
+        }
+        else
+        {
+            UART_SendStr("[CMD] Usage: P <ms> (>=20)\r\n");
+        }
+    }
     else if (g_cmd_buf[0] == 'M' || g_cmd_buf[0] == 'm')
     {
         int n = 0, rate = 0;
@@ -78,27 +118,33 @@ static void ProcessLine(void)
     }
     else if (g_cmd_buf[0] == 'E' || g_cmd_buf[0] == 'e')
     {
-        UART_Printf("[ENC] cnt=%d ang_x10=%d pwm_x10=%d z=%d\r\n",
+        UART_Printf("[ENC] cnt=%d ang_x10=%d pwm_x10=%d\r\n",
                     Encoder_GetCount(),
                     (int)(Encoder_GetAngleDeg() * 10.0f),
-                    (int)(Encoder_GetPwmAbsAngleDeg() * 10.0f),
-                    Encoder_GetZCount());
+                    (int)(Encoder_GetPwmAbsAngleDeg() * 10.0f));
     }
     else if (g_cmd_buf[0] == 'S' || g_cmd_buf[0] == 's')
     {
-        UART_Printf("[CL] target=%d ang_x10=%d err_x10=%d sett=%d | [STEP] run=%d sent=%d\r\n",
+        UART_Printf("[CL] t=%d ang_x10=%d err_x10=%d sett=%d | [STEP] run=%d sent=%d | [BALL] t=%d x=%d v=%d th_x10=%d\r\n",
                     (int)CL_GetTargetAngle(),
                     (int)(CL_GetAngle() * 10.0f),
                     (int)(CL_GetError() * 10.0f),
                     CL_IsSettled(),
                     Stepper_IsRunning(),
-                    Stepper_GetSentCount());
+                    Stepper_GetSentCount(),
+                    (int)BallCtrl_GetTarget(),
+                    (int)BallCtrl_GetBallPos(),
+                    (int)BallCtrl_GetVel(),
+                    (int)(BallCtrl_GetThetaCmd() * 10.0f));
     }
     else if (g_cmd_buf[0] == 'H' || g_cmd_buf[0] == 'h')
     {
         UART_SendStr("  A <deg>       servo to angle\r\n");
+        UART_SendStr("  T <mm>        ball target pos\r\n");
+        UART_SendStr("  B <mm>        ball pos (sim K230)\r\n");
         UART_SendStr("  Z             set current as 0 deg\r\n");
         UART_SendStr("  M <n> <rate>  open-loop n steps\r\n");
+        UART_SendStr("  P <ms>        print interval (>=20)\r\n");
         UART_SendStr("  X             stop\r\n");
         UART_SendStr("  D             release motor\r\n");
         UART_SendStr("  E             read encoder\r\n");

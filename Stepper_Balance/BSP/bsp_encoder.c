@@ -21,15 +21,12 @@
 #define ENC_AB_PORT     GPIO_ENC_AB_PORT          /* GPIOA */
 #define ENC_A_PIN       GPIO_ENC_AB_PHASE_A_PIN   /* PA13 */
 #define ENC_B_PIN       GPIO_ENC_AB_PHASE_B_PIN   /* PA31 */
-#define ENC_Z_PORT      GPIO_ENC_Z_PORT           /* GPIOB */
-#define ENC_Z_PIN       GPIO_ENC_Z_PHASE_Z_PIN    /* PB15 */
 #define CAPTURE_TIMER   CAPTURE_ENC_INST          /* TIMG6 */
 
 /* ============================================================
  *  内部状态 (volatile: 中断与应用共享)
  * ============================================================ */
 static volatile int32_t  g_enc_abs     = 0;   /* AB绝对计数 */
-static volatile uint32_t g_z_count     = 0;   /* Z圈数 */
 static volatile int32_t  g_zero_ref    = 0;   /* 零点对应的AB计数 */
 
 static uint8_t s_last_ab = 0;                /* AB上一次状态 (查表法) */
@@ -80,14 +77,6 @@ void Encoder_AB_Decode(void)
 }
 
 /* ============================================================
- *  Z零点脉冲 (在GPIOB中断中调用)
- * ============================================================ */
-void Encoder_Z_Update(void)
-{
-    g_z_count++;
-}
-
-/* ============================================================
  *  PWM 单圈绝对角度 (占空比 0~100% → 0~360°)
  * ============================================================ */
 float Encoder_GetPwmAbsAngleDeg(void)
@@ -111,7 +100,6 @@ float Encoder_GetPwmAbsAngleDeg(void)
 void Encoder_Init(void)
 {
     g_enc_abs  = 0;
-    g_z_count  = 0;
     g_zero_ref = 0;
 
     /* 读取初始AB电平 (查表法需要上一次状态) */
@@ -147,15 +135,6 @@ int32_t Encoder_GetCount(void)
     return n;
 }
 
-uint32_t Encoder_GetZCount(void)
-{
-    uint32_t n;
-    __disable_irq();
-    n = g_z_count;
-    __enable_irq();
-    return n;
-}
-
 float Encoder_GetAngleDeg(void)
 {
     return g_angle_offset +
@@ -182,14 +161,6 @@ void GROUP1_IRQHandler(void)
     {
         DL_GPIO_clearInterruptStatus(GPIOA, pa);
         Encoder_AB_Decode();
-    }
-
-    /* GPIOB: 编码器 Z */
-    uint32_t pb = DL_GPIO_getEnabledInterruptStatus(GPIOB, ENC_Z_PIN);
-    if (pb)
-    {
-        DL_GPIO_clearInterruptStatus(GPIOB, pb);
-        Encoder_Z_Update();
     }
 }
 

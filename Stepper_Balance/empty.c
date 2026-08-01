@@ -24,17 +24,37 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include "Comm/uart_comm.h"
+#include "Comm/uart_k230.h"
 #include "BSP/bsp_stepper.h"
 #include "BSP/bsp_encoder.h"
 #include "APP/app_closed_loop.h"
+#include "APP/ball_control.h"
 #include "APP/app_cmd.h"
 
 /* ============================================================
  *  系统节拍 (TIMG7 1ms 中断)
  * ============================================================ */
-static volatile uint32_t g_tick_ms    = 0;
-static volatile uint8_t  g_tick_2ms   = 0;
-static volatile uint8_t  g_tick_500ms = 0;
+static volatile uint32_t g_tick_ms          = 0;
+static volatile uint8_t  g_tick_2ms         = 0;
+static volatile uint8_t  g_tick_print        = 0;
+static volatile uint16_t g_print_interval_ms = 500;   /* 打印间隔 (P命令可调) */
+
+/**
+ * @brief 设置编码器打印间隔 (调试用, P <ms> 命令)
+ */
+void Sys_SetPrintInterval(uint16_t ms)
+{
+    if (ms < 20) ms = 20;                 /* 最小20ms, 防刷屏 */
+    g_print_interval_ms = ms;
+}
+
+/**
+ * @brief 系统毫秒节拍 (TIMG7 1ms中断维护)
+ */
+uint32_t Sys_GetTickMs(void)
+{
+    return g_tick_ms;
+}
 
 void TIMG7_IRQHandler(void)
 {
@@ -42,13 +62,13 @@ void TIMG7_IRQHandler(void)
     {
         g_tick_ms++;
 
-        if ((g_tick_ms & 1) == 0)       /* 每2ms → 闭环控制 */
+        if ((g_tick_ms & 1) == 0)       /* 每2ms → 内环闭环控制 */
         {
             g_tick_2ms = 1;
         }
-        if ((g_tick_ms % 500) == 0)     /* 每500ms → 编码器打印 */
+        if ((g_tick_ms % g_print_interval_ms) == 0)   /* 编码器打印 */
         {
-            g_tick_500ms = 1;
+            g_tick_print = 1;
         }
     }
 }
@@ -66,26 +86,28 @@ int main(void)
     NVIC_EnableIRQ(CAPTURE_ENC_INST_INT_IRQN);   /* TIMG6 捕获 */
     NVIC_EnableIRQ(TIMER_CTRL_INST_INT_IRQN);    /* TIMG7 1ms节拍 */
     NVIC_EnableIRQ(GPIO_ENC_AB_INT_IRQN);        /* GPIOA 编码器A/B */
-    NVIC_EnableIRQ(GPIO_ENC_Z_INT_IRQN);         /* GPIOB 编码器Z */
+    NVIC_EnableIRQ(UART_K230_INST_INT_IRQN);     /* UART3 K230接收 */
     __enable_irq();
 
     /* 3. 模块初始化 */
     Stepper_Init();
     Encoder_Init();          /* 内部启动捕获定时器, 读取PWM绝对角基准 */
-    CL_Init();               /* 闭环PID初始化 */
+    CL_Init();               /* 内环闭环PID初始化 */
+    BallCtrl_Init();         /* 外环摆球控制初始化 */
     CMD_Init();              /* 命令模块 */
+    K230_UART_Init();        /* K230串口 (UART3) */
 
     /* 4. 启动1ms控制节拍 */
     DL_TimerG_startCounter(TIMER_CTRL_INST);
 
     /* 5. 启动信息 */
     UART_SendStr("\r\n================================\r\n");
-    UART_SendStr("  Stepper Balance - Step 5\r\n");
-    UART_SendStr("  Closed-loop + S2 calibration\r\n");
+    UART_SendStr("  Stepper Balance - Step 7\r\n");
+    UART_SendStr("  Ball control (outer loop, sim)\r\n");
     UART_Printf("  Microstep: %d (%d ppr)\r\n",
                 D36A_MICROSTEP, D36A_STEPS_PER_REV);
     UART_SendStr("================================\r\n");
-    UART_SendStr("  A <deg> servo | Z zero | M <n> <rate> | X | D | E | S | H\r\n");
+    UART_SendStr("  A <deg> | T <mm> | B <mm> | Z | M | P | X | D | E | S | H\r\n");
 
     /* 6. 主循环 */
     while (1)
@@ -95,17 +117,16 @@ int main(void)
         if (g_tick_2ms)
         {
             g_tick_2ms = 0;
-            CL_Update();     /* 闭环控制 (2ms) */
+            CL_Update();     /* 内环闭环控制 (2ms) */
         }
 
-        if (g_tick_500ms)
+        if (g_tick_print)
         {
-            g_tick_500ms = 0;
-            UART_Printf("[ENC] cnt=%d ang_x10=%d pwm_x10=%d z=%d\r\n",
+            g_tick_print = 0;
+            UART_Printf("[ENC] cnt=%d ang_x10=%d pwm_x10=%d\r\n",
                         Encoder_GetCount(),
                         (int)(Encoder_GetAngleDeg() * 10.0f),
-                        (int)(Encoder_GetPwmAbsAngleDeg() * 10.0f),
-                        Encoder_GetZCount());
+                        (int)(Encoder_GetPwmAbsAngleDeg() * 10.0f));
         }
     }
 }

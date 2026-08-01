@@ -18,7 +18,6 @@ const CAPTURE1 = CAPTURE.addInstance();
 const GPIO     = scripting.addModule("/ti/driverlib/GPIO", {}, false);
 const GPIO1    = GPIO.addInstance();
 const GPIO2    = GPIO.addInstance();
-const GPIO3    = GPIO.addInstance();
 const PWM      = scripting.addModule("/ti/driverlib/PWM", {}, false);
 const PWM1     = PWM.addInstance();
 const SYSCTL   = scripting.addModule("/ti/driverlib/SYSCTL");
@@ -26,6 +25,7 @@ const TIMER    = scripting.addModule("/ti/driverlib/TIMER", {}, false);
 const TIMER1   = TIMER.addInstance();
 const UART     = scripting.addModule("/ti/driverlib/UART", {}, false);
 const UART1    = UART.addInstance();
+const UART2    = UART.addInstance();
 
 /**
  * Write custom configuration values to the imported modules.
@@ -66,22 +66,13 @@ GPIO1.associatedPins[1].interruptPriority = "1";
 GPIO1.associatedPins[1].polarity          = "RISE_FALL";
 GPIO1.associatedPins[1].pin.$assign       = "PA31";
 
-GPIO2.$name                               = "GPIO_ENC_Z";
-GPIO2.port                                = "PORTB";
-GPIO2.associatedPins[0].$name             = "PHASE_Z";
-GPIO2.associatedPins[0].direction         = "INPUT";
-GPIO2.associatedPins[0].interruptEn       = true;
-GPIO2.associatedPins[0].interruptPriority = "1";
-GPIO2.associatedPins[0].polarity          = "RISE_FALL";
-GPIO2.associatedPins[0].pin.$assign       = "PB15";
-
-GPIO3.$name                         = "GPIO_STEP_CTRL";
-GPIO3.port                          = "PORTB";
-GPIO3.associatedPins.create(2);
-GPIO3.associatedPins[0].$name       = "DIR";
-GPIO3.associatedPins[0].pin.$assign = "PB9";
-GPIO3.associatedPins[1].$name       = "EN";
-GPIO3.associatedPins[1].pin.$assign = "PB16";
+GPIO2.$name                         = "GPIO_STEP_CTRL";
+GPIO2.port                          = "PORTB";
+GPIO2.associatedPins.create(2);
+GPIO2.associatedPins[0].$name       = "DIR";
+GPIO2.associatedPins[0].pin.$assign = "PB9";
+GPIO2.associatedPins[1].$name       = "EN";
+GPIO2.associatedPins[1].pin.$assign = "PB16";
 
 PWM1.$name                              = "PWM_STEP";
 PWM1.ccIndex                            = [0];
@@ -120,6 +111,18 @@ UART1.peripheral.rxPin.$assign = "PA11";
 UART1.peripheral.txPin.$assign = "PA10";
 UART1.txPinConfig.$name        = "ti_driverlib_gpio_GPIOPinGeneric3";
 UART1.rxPinConfig.$name        = "ti_driverlib_gpio_GPIOPinGeneric4";
+
+UART2.$name                            = "UART_K230";
+UART2.targetBaudRate                   = 115200;
+UART2.direction                        = "RX";
+UART2.enableFIFO                       = true;
+UART2.enabledInterrupts                = ["OVERRUN_ERROR","RX"];
+UART2.rxPinConfig.hideOutputInversion  = scripting.forceWrite(false);
+UART2.rxPinConfig.onlyInternalResistor = scripting.forceWrite(false);
+UART2.rxPinConfig.passedPeripheralType = scripting.forceWrite("Digital");
+UART2.rxPinConfig.$name                = "ti_driverlib_gpio_GPIOPinGeneric5";
+UART2.peripheral.$assign               = "UART3";
+UART2.peripheral.rxPin.$assign         = "PA25";
 
 /**
  * Pinmux solution for unlocked pins/peripherals. This ensures that minor changes to the automatic solver in a future

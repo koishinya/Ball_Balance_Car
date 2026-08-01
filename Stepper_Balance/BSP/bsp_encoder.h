@@ -7,14 +7,13 @@
  *  ★★★ 编码器信号 (排线序 GND、Z、PWM、B、A、VCC) ★★★
  *    A/B : 1024线增量正交, 4倍频 → 4096 计数/圈
  *    PWM : 占空比 0~100% = 机械角度 0~360° (单圈绝对位置, 断电不丢)
- *    Z   : 每旋转 1 圈输出 1 脉冲 (机械零点)
  *    VCC : 必须 3.3V, 严禁 5V (烧引脚)
+ *    Z   : 已弃用 (摆杆小角度不转整圈, PWM绝对角已够; Z线有噪声干扰已移除)
  *
  *  ★★★ SysConfig 引脚分配 ★★★
  *    A   = GPIO_ENC_AB.PHASE_A (PA13)   双边沿中断
  *    B   = GPIO_ENC_AB.PHASE_B (PA31)   双边沿中断
  *    PWM = CAPTURE_ENC (TIMG6 CCP0, PB2)  输入捕获测占空比/周期
- *    Z   = GPIO_ENC_Z.PHASE_Z (PB15)    双边沿中断
  *
  *  ★★★ 注意 ★★★
  *    MSPM0G3507 无硬件QEI → AB 用 GPIO 中断 + 软件查表解码 (复用小车motor.c思路)
@@ -57,11 +56,6 @@ void Encoder_Init(void);
 void Encoder_AB_Decode(void);
 
 /**
- * @brief Z零点脉冲处理 (在GROUP1 GPIO中断中调用)
- */
-void Encoder_Z_Update(void);
-
-/**
  * @brief AB绝对计数 (4096计数/圈, 带方向, 手转正反增减)
  */
 int32_t Encoder_GetCount(void);
@@ -77,11 +71,6 @@ float Encoder_GetAngleDeg(void);
  * @note  未同步时返回 0
  */
 float Encoder_GetPwmAbsAngleDeg(void);
-
-/**
- * @brief Z圈数 (每圈+1)
- */
-uint32_t Encoder_GetZCount(void);
 
 /**
  * @brief 将当前位置设为零点 (摆杆水平=钢球中心时调用)
