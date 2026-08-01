@@ -14,7 +14,6 @@
 
 #include "bsp_encoder.h"
 #include "ti_msp_dl_config.h"
-#include "Modules/cal_flash.h"
 
 /* ============================================================
  *  硬件映射 (来自 SysConfig 生成宏)
@@ -123,21 +122,18 @@ void Encoder_Init(void)
     }
     float pwm_now = Encoder_GetPwmAbsAngleDeg();
 
-    /* 有持久校准(方案B): 基准 = 当前角 相对 水平角 的偏差
-     * 仅当PWM捕获已同步(g_angle_ready)才套用, 否则按原行为 */
-    uint32_t level_x100;
-    if (g_angle_ready && Cal_Load(&level_x100))
+    /* 硬编码水平基准: 角度 = 当前PWM 相对 水平PWM 的偏差 (0°=水平)
+     * 仅当PWM捕获已同步(g_angle_ready)才套用, 否则0基准 */
+    if (g_angle_ready)
     {
-        float level = (float)level_x100 / 100.0f;
-        float diff  = pwm_now - level;
+        float diff = pwm_now - CAL_LEVEL_PWM_DEG;
         if (diff >  180.0f) diff -= 360.0f;
         if (diff < -180.0f) diff += 360.0f;
         g_angle_offset = diff;
     }
     else
     {
-        /* 无校准 或 捕获未同步: 当前PWM角为基准 */
-        g_angle_offset = pwm_now;
+        g_angle_offset = 0.0f;   /* 捕获未同步, 无从参考 */
     }
 }
 
@@ -161,14 +157,11 @@ float Encoder_GetAngleDeg(void)
 
 void Encoder_SetZero(void)
 {
+    /* 手动置零 (开发调试用): 当前位置记为0°
+     * 注意: 比赛用硬编码水平基准(CAL_LEVEL_PWM_DEG), 勿在非水平位置按Z */
     __disable_irq();
     g_zero_ref     = g_enc_abs;
     g_angle_offset = 0.0f;
-    __enable_irq();
-
-    /* 持久化: 存当前PWM绝对角为水平基准 (方案B, 断电不丢) */
-    __disable_irq();   /* flash擦写期间屏蔽中断 */
-    Cal_Store((uint32_t)(Encoder_GetPwmAbsAngleDeg() * 100.0f));
     __enable_irq();
 }
 

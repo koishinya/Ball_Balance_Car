@@ -2,15 +2,6 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "Ball_Balance_Car",
-            "type": "ccs-debug",
-            "request": "launch",
-            "projectInfo": {
-                "name": "Ball_Balance_Car",
-                "resourceId": "/Ball_Balance_Car/__ccs_3_compilerIncludes"
-            }
-        },
-        {
             "name": "Ball_Balance_Car (1)",
             "type": "ccs-debug",
             "request": "launch",

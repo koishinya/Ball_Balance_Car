@@ -82,13 +82,6 @@ void BallCtrl_SetBallPos(float x_mm)
         return;
     }
 
-    /* 异常跳变过滤: 新值离上次接受值太远 → 视为丢失(data1=0)/噪声尖峰, 丢弃本帧 */
-    float delta = x_mm - g_ball.x;
-    if ((delta >  BALL_MAX_JUMP_MM) || (delta < -BALL_MAX_JUMP_MM))
-    {
-        return;   /* 保持上次有效位置/速度/命令 */
-    }
-
     if (dt_ms == 0) dt_ms = 1;
     float dt_s    = (float)dt_ms / 1000.0f;
     float raw_vel = (x_mm - g_ball.x_prev) / dt_s;
@@ -102,9 +95,9 @@ void BallCtrl_SetBallPos(float x_mm)
 
     if (!g_ball.enabled) return;
 
-    /* PD → 摆杆角命令 */
+    /* PD → 摆杆角命令 (BALL_SIGN: 方向翻转开关) */
     float err   = g_ball.x_target - g_ball.x;
-    float theta = g_ball.kp * err - g_ball.kd * g_ball.vel;
+    float theta = BALL_SIGN * (g_ball.kp * err - g_ball.kd * g_ball.vel);
 
     /* 角限幅 */
     if (theta >  g_ball.theta_max) theta =  g_ball.theta_max;
