@@ -1,4 +1,4 @@
-# 构建模式切换
+# 编译模式切换
 
 唯一切换点为 [`Ball_Balance_Car/Config/build_config.h`](../Ball_Balance_Car/Config/build_config.h)：
 
